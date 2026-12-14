@@ -467,6 +467,7 @@ jobs:
       - claude-plugin-validate
       - skill-description-length
       - observer
+      - e2e
       - interactive-otel-scripts
       - observer-smoke
       - extension
