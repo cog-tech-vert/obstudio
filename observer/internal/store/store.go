@@ -124,13 +124,49 @@ type MetricDataPoint struct {
 
 	Count          uint64          `json:"count,omitempty"`
 	Sum            float64         `json:"sum,omitempty"`
-	Min            float64         `json:"min,omitempty"`
-	Max            float64         `json:"max,omitempty"`
+	Min            *float64        `json:"min,omitempty"`
+	Max            *float64        `json:"max,omitempty"`
 	BucketCounts   []uint64        `json:"bucketCounts,omitempty"`
 	ExplicitBounds []float64       `json:"explicitBounds,omitempty"`
 	Quantiles      []QuantileValue `json:"quantiles,omitempty"`
 
+	// SumUnset marks a histogram point whose producer recorded no sum.
+	SumUnset bool `json:"-"`
+
 	ownerConnID string `json:"-"`
+}
+
+// MarshalJSON always emits the fields that carry a point's measurement for
+// its metric type, so a zero gauge, counter, count, or sum is reported as 0
+// instead of being dropped by omitempty.
+func (p MetricDataPoint) MarshalJSON() ([]byte, error) {
+	type plain MetricDataPoint
+	out := struct {
+		plain
+		Value *float64 `json:"value,omitempty"`
+		Count *uint64  `json:"count,omitempty"`
+		Sum   *float64 `json:"sum,omitempty"`
+	}{plain: plain(p)}
+	switch p.Type {
+	case "gauge", "sum":
+		out.Value = &p.Value
+	case "histogram", "exponential_histogram", "summary":
+		out.Count = &p.Count
+		if !p.SumUnset {
+			out.Sum = &p.Sum
+		}
+	default:
+		if p.Value != 0 {
+			out.Value = &p.Value
+		}
+		if p.Count != 0 {
+			out.Count = &p.Count
+		}
+		if p.Sum != 0 {
+			out.Sum = &p.Sum
+		}
+	}
+	return json.Marshal(out)
 }
 
 // LogRecord represents an OpenTelemetry log record.

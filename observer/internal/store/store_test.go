@@ -2613,6 +2613,44 @@ func TestQueryTraces_ZeroDurationIsIncludedInJSON(t *testing.T) {
 	}
 }
 
+func TestMetricDataPoint_ZeroMeasurementsAreIncludedInJSON(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		point MetricDataPoint
+		want  []string
+		omit  []string
+	}{
+		{MetricDataPoint{Name: "queue.depth", Type: "gauge", Timestamp: now}, []string{`"value":0`}, []string{`"count":`, `"sum":`}},
+		{MetricDataPoint{Name: "errors", Type: "sum", Timestamp: now}, []string{`"value":0`}, []string{`"count":`, `"sum":`}},
+		{MetricDataPoint{Name: "latency", Type: "histogram", Timestamp: now}, []string{`"count":0`, `"sum":0`}, []string{`"value":`, `"min":`, `"max":`}},
+		{MetricDataPoint{Name: "latency", Type: "histogram", Timestamp: now, Count: 2, SumUnset: true}, []string{`"count":2`}, []string{`"sum":`}},
+		{MetricDataPoint{Name: "size", Type: "exponential_histogram", Timestamp: now, Count: 1, Min: new(float64), Max: new(float64)}, []string{`"count":1`, `"sum":0`, `"min":0`, `"max":0`}, []string{`"value":`}},
+		{MetricDataPoint{Name: "rpc", Type: "summary", Timestamp: now}, []string{`"count":0`, `"sum":0`}, []string{`"value":`}},
+	} {
+		encoded, err := json.Marshal(tc.point)
+		if err != nil {
+			t.Fatalf("%s: marshal: %v", tc.point.Type, err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(string(encoded), want) {
+				t.Errorf("%s: expected %s in %s", tc.point.Type, want, encoded)
+			}
+		}
+		for _, omit := range tc.omit {
+			if strings.Contains(string(encoded), omit) {
+				t.Errorf("%s: expected no %s in %s", tc.point.Type, omit, encoded)
+			}
+		}
+		var decoded MetricDataPoint
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("%s: unmarshal: %v", tc.point.Type, err)
+		}
+		if decoded.Name != tc.point.Name || decoded.Count != tc.point.Count {
+			t.Errorf("%s: round trip mismatch: %+v", tc.point.Type, decoded)
+		}
+	}
+}
+
 func TestTraceSummaries_StartTimeIsEarliestSpanStart(t *testing.T) {
 	s := New()
 	start := time.Date(2026, 10, 28, 14, 3, 21, 0, time.UTC)

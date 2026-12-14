@@ -228,9 +228,15 @@ func populateHistogramDataPoint(dp pmetric.HistogramDataPoint, point telemetryst
 		dp.SetStartTimestamp(pcommon.NewTimestampFromTime(point.StartTime))
 	}
 	dp.SetCount(point.Count)
-	dp.SetSum(point.Sum)
-	dp.SetMin(point.Min)
-	dp.SetMax(point.Max)
+	if !point.SumUnset {
+		dp.SetSum(point.Sum)
+	}
+	if point.Min != nil {
+		dp.SetMin(*point.Min)
+	}
+	if point.Max != nil {
+		dp.SetMax(*point.Max)
+	}
 	dp.SetFlags(pmetric.DataPointFlags(point.Flags))
 	dp.BucketCounts().FromRaw(point.BucketCounts)
 	dp.ExplicitBounds().FromRaw(point.ExplicitBounds)
@@ -260,9 +266,15 @@ func populateExpHistogramDataPoint(dp pmetric.ExponentialHistogramDataPoint, poi
 		dp.SetStartTimestamp(pcommon.NewTimestampFromTime(point.StartTime))
 	}
 	dp.SetCount(point.Count)
-	dp.SetSum(point.Sum)
-	dp.SetMin(point.Min)
-	dp.SetMax(point.Max)
+	if !point.SumUnset {
+		dp.SetSum(point.Sum)
+	}
+	if point.Min != nil {
+		dp.SetMin(*point.Min)
+	}
+	if point.Max != nil {
+		dp.SetMax(*point.Max)
+	}
 	dp.SetScale(0)
 	dp.SetZeroCount(0)
 	dp.Positive().SetOffset(0)

@@ -154,7 +154,7 @@ func convertHistogramDataPoints(dps pmetric.HistogramDataPointSlice, name, desc,
 			Timestamp: dp.Timestamp().AsTime(), StartTime: dp.StartTimestamp().AsTime(),
 			Attributes: mapToGoMap(dp.Attributes()), Flags: int(dp.Flags()),
 			Resource: res, Scope: scope, Temporality: temp,
-			Count: dp.Count(), Sum: dp.Sum(), Min: dp.Min(), Max: dp.Max(),
+			Count: dp.Count(), Sum: dp.Sum(), SumUnset: !dp.HasSum(), Min: optionalFloat(dp.HasMin(), dp.Min()), Max: optionalFloat(dp.HasMax(), dp.Max()),
 			BucketCounts:   dp.BucketCounts().AsRaw(),
 			ExplicitBounds: dp.ExplicitBounds().AsRaw(),
 		})
@@ -191,7 +191,7 @@ func convertExpHistogramDataPoints(dps pmetric.ExponentialHistogramDataPointSlic
 			Timestamp: dp.Timestamp().AsTime(), StartTime: dp.StartTimestamp().AsTime(),
 			Attributes: mapToGoMap(dp.Attributes()), Flags: int(dp.Flags()),
 			Resource: res, Scope: scope, Temporality: temp,
-			Count: dp.Count(), Sum: dp.Sum(), Min: dp.Min(), Max: dp.Max(),
+			Count: dp.Count(), Sum: dp.Sum(), SumUnset: !dp.HasSum(), Min: optionalFloat(dp.HasMin(), dp.Min()), Max: optionalFloat(dp.HasMax(), dp.Max()),
 		})
 	}
 	return out
@@ -334,4 +334,11 @@ func temporalityString(t pmetric.AggregationTemporality) string {
 	default:
 		return ""
 	}
+}
+
+func optionalFloat(ok bool, v float64) *float64 {
+	if !ok {
+		return nil
+	}
+	return &v
 }
