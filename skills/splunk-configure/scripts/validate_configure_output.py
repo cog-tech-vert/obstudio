@@ -47,6 +47,7 @@ STANDARD_STRING_ATTRS = frozenset({"name", "description", "severity", "tip", "ru
 RULE_START = re.compile(r"\brule\s*\{")
 TAGS_LIST = re.compile(r"\btags\s*=\s*\[([^\]]*)\]")
 ALERT_MESSAGE_VARIABLE = re.compile(r"\{\{")
+TERRAFORM_INTERPOLATION = re.compile(r"\$\{[^}]*\}")
 FORBIDDEN_PROGRAM_PATTERNS = {
     "raw prompt/content": re.compile(r"\b(raw[._ -]?(?:prompt|content|completion)|prompt[._ -]?text)\b", re.I),
     "request identity": re.compile(r"\b(?:request|session|user|tenant|org|trace)[._-]?(?:id|identifier)\b", re.I),
@@ -980,6 +981,12 @@ def _string_attr(view: str, original: str, attr: str) -> tuple[str | None, bool]
     return original[start + 1 : end - 1], False
 
 
+def _literal_length(value: str) -> int:
+    """Length of a string attribute without its Terraform `${...}`
+    interpolations, whose rendered values are unknown at validation time."""
+    return len(TERRAFORM_INTERPOLATION.sub("", value))
+
+
 def detector_standards(
     resource_id: str, block: str, searchable: str
 ) -> tuple[str | None, list[str], list[str]]:
@@ -1006,7 +1013,7 @@ def detector_standards(
         warnings.append(f"{resource_id}: missing detector name")
     elif not name.startswith(DETECTOR_NAME_PREFIX):
         errors.append(f"{resource_id}: detector name must start with {DETECTOR_NAME_PREFIX!r}")
-    elif len(name) - len(DETECTOR_NAME_PREFIX) > MAX_NAME_SUFFIX_LENGTH:
+    elif _literal_length(name[len(DETECTOR_NAME_PREFIX) :]) > MAX_NAME_SUFFIX_LENGTH:
         errors.append(
             f"{resource_id}: detector name exceeds {MAX_NAME_SUFFIX_LENGTH} characters after the service prefix"
         )
@@ -1016,7 +1023,7 @@ def detector_standards(
         warnings.append(f"{resource_id}: detector description should be a single line")
     elif description is None:
         warnings.append(f"{resource_id}: missing detector description")
-    elif len(description) > MAX_DETECTOR_DESCRIPTION_LENGTH:
+    elif _literal_length(description) > MAX_DETECTOR_DESCRIPTION_LENGTH:
         errors.append(
             f"{resource_id}: detector description exceeds {MAX_DETECTOR_DESCRIPTION_LENGTH} characters"
         )
@@ -1040,7 +1047,7 @@ def detector_standards(
             warnings.append(f"{resource_id}: rule description should be a single line")
         elif rule_description is None:
             warnings.append(f"{resource_id}: rule is missing description")
-        elif len(rule_description) > MAX_RULE_DESCRIPTION_LENGTH:
+        elif _literal_length(rule_description) > MAX_RULE_DESCRIPTION_LENGTH:
             errors.append(f"{resource_id}: rule description exceeds {MAX_RULE_DESCRIPTION_LENGTH} characters")
         tip, is_heredoc = _string_attr(rule_view, rule_text, "tip")
         if is_heredoc:
@@ -1050,7 +1057,7 @@ def detector_standards(
         else:
             if ALERT_MESSAGE_VARIABLE.search(tip):
                 errors.append(f"{resource_id}: rule tip cannot use alert message variables")
-            if len(tip) > MAX_TIP_LENGTH:
+            if _literal_length(tip) > MAX_TIP_LENGTH:
                 errors.append(f"{resource_id}: rule tip exceeds {MAX_TIP_LENGTH} characters")
         runbook, _ = _string_attr(rule_view, rule_text, "runbook_url")
         if runbook is not None and ALERT_MESSAGE_VARIABLE.search(runbook):

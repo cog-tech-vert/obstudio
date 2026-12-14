@@ -3235,6 +3235,14 @@ class DetectorStandardsTest(unittest.TestCase):
         self.assertIn("latency: detector description exceeds 250 characters", result["errors"])
         self.assertIn("latency: rule description exceeds 100 characters", result["errors"])
 
+    def test_length_limits_ignore_terraform_interpolations(self) -> None:
+        threshold = "${var.latency_http_server_request_duration_post_payment_route_threshold}"
+        result = self.validate_detectors(
+            standard_detector(rule_description=f"P99 latency above {threshold}s on POST /payment" + "x" * 60)
+        )
+
+        self.assertEqual(result["result"], "PASS", result["errors"])
+
     def test_rejects_non_splunk_severity(self) -> None:
         result = self.validate_detectors(standard_detector(severity="High"))
 
