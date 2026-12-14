@@ -19,8 +19,9 @@ cd obstudio_<version>_<os>_<arch>
 
 Restart Codex after installation. If Splunk Observability Studio is not already
 running, its MCP configuration starts it; otherwise setup reuses the detected
-instance. See the [user guide](docs/USER.md) for other agents, shared setup, and
-configuration options. To build from source instead, run `make run`; see
+instance. See the [user guide](docs/USER.md) for other agents, shared setup,
+connecting to the [Splunk Observability remote MCP server](docs/USER.md#connect-to-the-splunk-observability-remote-mcp-server),
+and configuration options. To build from source instead, run `make run`; see
 [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, UI development, testing,
 and release workflows.
 

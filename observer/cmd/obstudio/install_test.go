@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,12 +337,190 @@ func TestInstallTargetFlagAcceptsCommaSeparatedValues(t *testing.T) {
 	}
 }
 
-func TestInstallCommandHasNoConnectRemoteO11yFlag(t *testing.T) {
+func TestInstallCommandRegistersConnectRemoteO11yFlag(t *testing.T) {
 	t.Parallel()
 
 	cmd := newInstallCmd()
-	if flag := cmd.Flags().Lookup("connect-remote-o11y"); flag != nil {
-		t.Fatalf("expected --connect-remote-o11y to be removed, but flag is still registered: %+v", flag)
+	flag := cmd.Flags().Lookup("connect-remote-o11y")
+	if flag == nil {
+		t.Fatal("expected --connect-remote-o11y flag to be registered")
+	}
+	if flag.DefValue != "false" {
+		t.Fatalf("--connect-remote-o11y default = %q, want false", flag.DefValue)
+	}
+}
+
+func TestSplitConnectorTargets(t *testing.T) {
+	t.Parallel()
+
+	ides, unsupported := splitConnectorTargets([]string{"codex", "windsurf", "copilot", "kiro", "cursor", "claude-code"})
+	if got := strings.Join(ides, ","); got != "codex,vscode,kiro,cursor,claude-code" {
+		t.Fatalf("connector ides = %q", got)
+	}
+	if got := strings.Join(unsupported, ","); got != "windsurf" {
+		t.Fatalf("unsupported targets = %q", got)
+	}
+}
+
+func TestShouldConnectRemoteO11y(t *testing.T) {
+	t.Parallel()
+
+	yes, no := true, false
+	tests := []struct {
+		name        string
+		flag        *bool
+		interactive bool
+		answer      string
+		want        bool
+	}{
+		{name: "explicit true skips prompt", flag: &yes, want: true},
+		{name: "explicit false wins over yes answer", flag: &no, interactive: true, answer: "y", want: false},
+		{name: "non-interactive without flag skips", want: false},
+		{name: "interactive yes", interactive: true, answer: " Yes ", want: true},
+		{name: "interactive y", interactive: true, answer: "y", want: true},
+		{name: "interactive default is no", interactive: true, answer: "", want: false},
+		{name: "interactive other answer is no", interactive: true, answer: "sure", want: false},
+	}
+	for _, tt := range tests {
+		if got := shouldConnectRemoteO11y(tt.flag, tt.interactive, tt.answer); got != tt.want {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestReadPromptLineLeavesQueuedInput(t *testing.T) {
+	t.Parallel()
+
+	input := strings.NewReader("y\r\nus0\ntoken\n")
+	if got := readPromptLine(input); got != "y" {
+		t.Fatalf("answer = %q, want y", got)
+	}
+	rest, _ := io.ReadAll(input)
+	if string(rest) != "us0\ntoken\n" {
+		t.Fatalf("remaining input = %q, want realm and token untouched", rest)
+	}
+}
+
+type remoteO11yConnectorCall struct {
+	path string
+	args []string
+}
+
+func stubRemoteO11yConnector(t *testing.T, interactive bool, lookPathErr, runErr error) *[]remoteO11yConnectorCall {
+	t.Helper()
+	origLookPath, origIsTerminal, origRun := remoteO11yLookPath, remoteO11yIsTerminal, remoteO11yRunConnector
+	t.Cleanup(func() {
+		remoteO11yLookPath, remoteO11yIsTerminal, remoteO11yRunConnector = origLookPath, origIsTerminal, origRun
+	})
+	calls := &[]remoteO11yConnectorCall{}
+	remoteO11yIsTerminal = func(io.Reader) bool { return interactive }
+	remoteO11yLookPath = func(string) (string, error) {
+		if lookPathErr != nil {
+			return "", lookPathErr
+		}
+		return "/usr/bin/npx", nil
+	}
+	remoteO11yRunConnector = func(path string, args []string) error {
+		*calls = append(*calls, remoteO11yConnectorCall{path: path, args: args})
+		return runErr
+	}
+	return calls
+}
+
+func TestMaybeConnectRemoteO11yNonInteractiveWithoutFlagIsSilent(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, false, nil, nil)
+	var out bytes.Buffer
+
+	maybeConnectRemoteO11y([]string{"windsurf", "cursor"}, nil, strings.NewReader("y\n"), &out)
+
+	if out.Len() != 0 || len(*calls) != 0 {
+		t.Fatalf("expected silent skip, got output %q and calls %+v", out.String(), *calls)
+	}
+}
+
+func TestMaybeConnectRemoteO11yPromptsAndRunsConnectorForMappedTargets(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, true, nil, nil)
+	var out bytes.Buffer
+
+	maybeConnectRemoteO11y([]string{"cursor", "windsurf", "copilot"}, nil, strings.NewReader("y\n"), &out)
+
+	if !strings.Contains(out.String(), "Also connect to the Splunk Observability remote MCP server? [y/N]") {
+		t.Fatalf("missing prompt in output: %q", out.String())
+	}
+	if !strings.Contains(out.String(), "doesn't support windsurf") {
+		t.Fatalf("missing unsupported-target note in output: %q", out.String())
+	}
+	if len(*calls) != 1 {
+		t.Fatalf("connector calls = %+v, want 1", *calls)
+	}
+	want := []string{"-y", "@splunk/o11y-mcp-connect", "connect", "--ide", "cursor,vscode"}
+	if (*calls)[0].path != "/usr/bin/npx" || !slices.Equal((*calls)[0].args, want) {
+		t.Fatalf("connector call = %+v, want npx %v", (*calls)[0], want)
+	}
+}
+
+func TestMaybeConnectRemoteO11yPromptDeclined(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, true, nil, nil)
+	var out bytes.Buffer
+
+	maybeConnectRemoteO11y([]string{"codex"}, nil, strings.NewReader("\n"), &out)
+
+	if len(*calls) != 0 {
+		t.Fatalf("connector should not run after declining, got %+v", *calls)
+	}
+}
+
+func TestMaybeConnectRemoteO11yExplicitFalseSkipsPrompt(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, true, nil, nil)
+	var out bytes.Buffer
+	no := false
+
+	maybeConnectRemoteO11y([]string{"codex"}, &no, strings.NewReader("y\n"), &out)
+
+	if out.Len() != 0 || len(*calls) != 0 {
+		t.Fatalf("expected no prompt or connector run, got output %q and calls %+v", out.String(), *calls)
+	}
+}
+
+func TestMaybeConnectRemoteO11yUnsupportedOnlyTargetDoesNotRunConnector(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, false, nil, nil)
+	var out bytes.Buffer
+	yes := true
+
+	maybeConnectRemoteO11y([]string{"windsurf"}, &yes, strings.NewReader(""), &out)
+
+	if len(*calls) != 0 {
+		t.Fatalf("connector should not run for unsupported-only targets, got %+v", *calls)
+	}
+	if !strings.Contains(out.String(), "npmjs.com/package/@splunk/o11y-mcp-connect") {
+		t.Fatalf("missing manual setup pointer: %q", out.String())
+	}
+}
+
+func TestMaybeConnectRemoteO11yMissingNpxWarns(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, false, exec.ErrNotFound, nil)
+	var out bytes.Buffer
+	yes := true
+
+	maybeConnectRemoteO11y([]string{"codex"}, &yes, strings.NewReader(""), &out)
+
+	if len(*calls) != 0 || !strings.Contains(out.String(), "npx not found on PATH") {
+		t.Fatalf("expected npx warning without connector run, got output %q and calls %+v", out.String(), *calls)
+	}
+}
+
+func TestMaybeConnectRemoteO11yConnectorFailureWarns(t *testing.T) {
+	calls := stubRemoteO11yConnector(t, false, nil, errors.New("exit status 1"))
+	var out bytes.Buffer
+	yes := true
+
+	maybeConnectRemoteO11y([]string{"claude-code", "kiro"}, &yes, strings.NewReader(""), &out)
+
+	if len(*calls) != 1 || !slices.Equal((*calls)[0].args[3:], []string{"--ide", "claude-code,kiro"}) {
+		t.Fatalf("connector calls = %+v", *calls)
+	}
+	if !strings.Contains(out.String(), "Warning: connecting to the remote O11Y MCP server failed: exit status 1") {
+		t.Fatalf("missing failure warning: %q", out.String())
 	}
 }
 

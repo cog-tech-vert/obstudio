@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 type mcpConfigFormat string
@@ -307,6 +308,7 @@ func supportedTargets() string {
 func newInstallCmd() *cobra.Command {
 	var requestedTargets []string
 	var sharedURL string
+	var connectRemoteO11y bool
 
 	cmd := &cobra.Command{
 		Use:   "install",
@@ -316,20 +318,33 @@ func newInstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			release, err := acquireManagedLifecycleLock()
-			if err != nil {
+			if err := runLockedInstallTargets(targetNames, sharedURL); err != nil {
 				return err
 			}
-			defer release()
-			return runInstallTargets(targetNames, sharedURL)
+			var connectFlag *bool
+			if cmd.Flags().Changed("connect-remote-o11y") {
+				connectFlag = &connectRemoteO11y
+			}
+			maybeConnectRemoteO11y(targetNames, connectFlag, os.Stdin, os.Stdout)
+			return nil
 		},
 	}
 
 	cmd.Flags().StringSliceVar(&requestedTargets, "target", nil, "Agent target or comma-separated targets ("+supportedTargets()+")")
 	cmd.Flags().StringVar(&sharedURL, "shared-url", "", "Use an existing HTTP MCP endpoint instead of auto-starting a local obstudio binary")
+	cmd.Flags().BoolVar(&connectRemoteO11y, "connect-remote-o11y", false, "Also connect the installed target(s) to the Splunk Observability remote MCP server (via npx "+remoteO11yConnectorPackage+")")
 	cmd.MarkFlagRequired("target")
 
 	return cmd
+}
+
+func runLockedInstallTargets(targetNames []string, sharedURL string) error {
+	release, err := acquireManagedLifecycleLock()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return runInstallTargets(targetNames, sharedURL)
 }
 
 func normalizeInstallTargets(requested []string) ([]string, error) {
@@ -1964,4 +1979,128 @@ func userConfigDir() string {
 	}
 
 	return dir
+}
+
+const (
+	remoteO11yConnectorPackage = "@splunk/o11y-mcp-connect"
+	remoteO11yManualSetup      = "see https://www.npmjs.com/package/@splunk/o11y-mcp-connect for manual setup."
+)
+
+// connectorIDEByTarget maps an obstudio install target to the --ide name the
+// o11y-mcp-connect CLI expects. copilot maps to vscode because both use VS
+// Code's user mcp.json; windsurf has no connector equivalent.
+var connectorIDEByTarget = map[string]string{
+	"cursor":      "cursor",
+	"claude-code": "claude-code",
+	"codex":       "codex",
+	"kiro":        "kiro",
+	"copilot":     "vscode",
+}
+
+var (
+	remoteO11yLookPath     = exec.LookPath
+	remoteO11yIsTerminal   = isInteractiveTerminal
+	remoteO11yRunConnector = runRemoteO11yConnector
+)
+
+func splitConnectorTargets(targetNames []string) (ides, unsupported []string) {
+	for _, target := range targetNames {
+		ide, ok := connectorIDEByTarget[target]
+		if !ok {
+			unsupported = append(unsupported, target)
+			continue
+		}
+		if !slices.Contains(ides, ide) {
+			ides = append(ides, ide)
+		}
+	}
+	return ides, unsupported
+}
+
+// shouldConnectRemoteO11y treats an explicit flag value as final, and only
+// prompts when the flag was omitted and stdin is a terminal.
+func shouldConnectRemoteO11y(connectFlag *bool, isInteractive bool, answer string) bool {
+	if connectFlag != nil {
+		return *connectFlag
+	}
+	if !isInteractive {
+		return false
+	}
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "y" || answer == "yes"
+}
+
+func remoteO11yConnectArgs(ides []string) []string {
+	return []string{"-y", remoteO11yConnectorPackage, "connect", "--ide", strings.Join(ides, ",")}
+}
+
+func isInteractiveTerminal(stdin io.Reader) bool {
+	file, ok := stdin.(*os.File)
+	return ok && term.IsTerminal(int(file.Fd()))
+}
+
+// readPromptLine reads one byte at a time so input queued after the answer
+// (for example a pasted realm and token) stays on stdin for the connector.
+func readPromptLine(r io.Reader) string {
+	var line []byte
+	buf := make([]byte, 1)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			if buf[0] == '\n' {
+				break
+			}
+			line = append(line, buf[0])
+		}
+		if err != nil {
+			break
+		}
+	}
+	return strings.TrimRight(string(line), "\r")
+}
+
+func runRemoteO11yConnector(npxPath string, args []string) error {
+	cmd := exec.Command(npxPath, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// maybeConnectRemoteO11y optionally hands the installed targets to the O11Y
+// remote MCP connector. stdio is inherited so the connector collects the realm
+// and token itself; obstudio never sees them. Every failure is a warning: the
+// local install has already succeeded.
+func maybeConnectRemoteO11y(targetNames []string, connectFlag *bool, stdin io.Reader, stdout io.Writer) {
+	isInteractive := false
+	answer := ""
+	if connectFlag == nil {
+		isInteractive = remoteO11yIsTerminal(stdin)
+		if isInteractive {
+			fmt.Fprint(stdout, "\nAlso connect to the Splunk Observability remote MCP server? [y/N]: ")
+			answer = readPromptLine(stdin)
+		}
+	}
+	if !shouldConnectRemoteO11y(connectFlag, isInteractive, answer) {
+		return
+	}
+
+	ides, unsupported := splitConnectorTargets(targetNames)
+	if len(unsupported) > 0 {
+		fmt.Fprintf(stdout, "\nNote: the O11Y remote MCP connector doesn't support %s -- %s\n", strings.Join(unsupported, ", "), remoteO11yManualSetup)
+	}
+	if len(ides) == 0 {
+		return
+	}
+
+	npxPath, err := remoteO11yLookPath("npx")
+	if err != nil {
+		fmt.Fprintf(stdout, "\nWarning: npx not found on PATH, skipping the remote O11Y MCP connection -- %s\n", remoteO11yManualSetup)
+		return
+	}
+
+	fmt.Fprintf(stdout, "\nConnecting %s to the Splunk Observability remote MCP server...\n", strings.Join(ides, ", "))
+	if err := remoteO11yRunConnector(npxPath, remoteO11yConnectArgs(ides)); err != nil {
+		fmt.Fprintf(stdout, "Warning: connecting to the remote O11Y MCP server failed: %v -- %s\n", err, remoteO11yManualSetup)
+	}
 }

@@ -93,6 +93,30 @@ Where supported, installation copies the bundled skills, `obstudio`, and
 `weaver` into the selected agent's managed directory and updates its MCP
 configuration.
 
+### Connect to the Splunk Observability remote MCP server
+
+`obstudio install` configures MCP for the local Splunk Observability Studio. To
+also connect the installed targets to the remote Splunk Observability MCP
+server, add `--connect-remote-o11y`:
+
+```bash
+./obstudio install --target=cursor,codex --connect-remote-o11y
+```
+
+After the local install finishes, this runs
+`npx -y @splunk/o11y-mcp-connect connect --ide <targets>` for the installed
+targets only. `copilot` maps to the connector's `vscode` target; `windsurf` has
+no connector equivalent and prints a manual-setup note. The connector prompts
+for your realm and access token, or reads `SPLUNK_O11Y_REALM` and
+`SPLUNK_O11Y_TOKEN`; `obstudio` never sees them.
+
+Without the flag, an interactive terminal asks
+`Also connect to the Splunk Observability remote MCP server? [y/N]`; a
+non-interactive run skips it silently. Pass `--connect-remote-o11y=false` to
+skip the prompt. This step never fails the install: if `npx` is missing or the
+connector fails, `obstudio` prints a warning that points to the
+[connector's manual setup](https://www.npmjs.com/package/@splunk/o11y-mcp-connect).
+
 ## Using the skills
 
 The normal workflow is
