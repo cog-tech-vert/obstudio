@@ -107,10 +107,13 @@ These fields carry the Splunk detector naming and alert message standards from
 `splunk-configure` (`references/terraform-templates.md` "Splunk Detector
 Standards"), so publish them as written instead of replacing them with generic
 text. Resolve `${var.*}` in `name`, `description`, `tags`, and rule string fields with
-the same resolver as Step 2a, and resolve `local.<name>` references (such as
-`local.alert_subject`) from the `locals` block in `detectors.tf`. Omit a rule
-field whose value resolves to `null` or is absent, such as the default
-`var.runbook_url`.
+the same resolver as Step 2a. The templates also use bare references, such as
+`var.service_name` in `tags` and `runbook_url = var.runbook_url`; resolve each
+bare `var.<name>` with the same tfvars-then-default precedence, and resolve
+`local.<name>` references (such as `local.alert_subject`) from the `locals`
+block in `detectors.tf`. A variable whose resolved value or `default` is `null`
+(the default `var.runbook_url`) is not unresolved: omit that rule field instead
+of prompting. Omit a field that is absent from the spec.
 
 Fail fast if the file is not parseable (malformed HCL) and tell the user.
 
