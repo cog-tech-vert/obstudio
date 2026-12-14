@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -89,6 +90,7 @@ func TestIsAddrInUseError(t *testing.T) {
 		{"syscall EADDRINUSE", syscall.EADDRINUSE, true},
 		{"wrapped EADDRINUSE", fmt.Errorf("listen tcp: %w", syscall.EADDRINUSE), true},
 		{"deeply wrapped EADDRINUSE", fmt.Errorf("start connection tracker: %w", fmt.Errorf("listen 127.0.0.1:4317: %w", syscall.EADDRINUSE)), true},
+		{"wrapped platform errno", fmt.Errorf("listen tcp: %w", platformAddrInUse), true},
 		{"unrelated", errors.New("connection refused"), false},
 	}
 	for _, tc := range cases {
@@ -174,4 +176,23 @@ func TestRegisterWorkspaceWithRunningObserver(t *testing.T) {
 			t.Fatal("want error when nothing is listening")
 		}
 	})
+}
+
+// TestIsAddrInUseErrorDetectsRealBindCollision binds a port twice so the
+// detector is checked against the errno the OS actually returns (WSAEADDRINUSE
+// on Windows), which is what a second obstudio sees on the OTLP ports.
+func TestIsAddrInUseErrorDetectsRealBindCollision(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	second, err := net.Listen("tcp", ln.Addr().String())
+	if err == nil {
+		second.Close()
+		t.Fatal("second bind succeeded")
+	}
+	if !isAddrInUseError(fmt.Errorf("start connection tracker: %w", err)) {
+		t.Fatalf("isAddrInUseError(%v) = false, want true", err)
+	}
 }

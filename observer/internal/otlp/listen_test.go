@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"runtime"
-	"syscall"
 	"testing"
 	"time"
 
@@ -33,7 +32,7 @@ func requireBindFails(t *testing.T, what string, ln net.Listener, err error, wan
 		ln.Close()
 		t.Fatalf("%s: bind succeeded while obstudio holds the OTLP port", what)
 	}
-	if wantAddrInUse && !errors.Is(err, syscall.EADDRINUSE) {
+	if wantAddrInUse && !errors.Is(err, errAddrInUse) {
 		t.Fatalf("%s: got %v, want EADDRINUSE", what, err)
 	}
 	t.Logf("%s: refused as expected: %v", what, err)

@@ -37,3 +37,5 @@ func listenWithoutReuseAddr(addr string) (net.Listener, error) {
 	}}
 	return lc.Listen(context.Background(), "tcp", addr)
 }
+
+var errAddrInUse error = syscall.EADDRINUSE

@@ -626,16 +626,15 @@ func valueOrEnv(value, envKey, fallback string) string {
 
 // isAddrInUseError reports whether err (or any error it wraps) indicates a TCP
 // listener could not bind because the address is already in use. It is cross-OS:
-// errors.Is matches the syscall errno on both Unix (EADDRINUSE) and Windows
-// (WSAEADDRINUSE, which the syscall package exposes as EADDRINUSE). The
-// shared-port bind that gates the singleton decision is a stdlib net.Listen in
-// our own ConnTracker, wrapped only with %w, so the syscall errno is always
-// preserved up the chain — no string-matching fallback is needed.
+// Unix reports EADDRINUSE and Windows reports WSAEADDRINUSE (platformAddrInUse).
+// The shared-port bind that gates the singleton decision is a stdlib net.Listen
+// in our own ConnTracker, wrapped only with %w, so the errno is always preserved
+// up the chain — no string-matching fallback is needed.
 func isAddrInUseError(err error) bool {
 	if err == nil {
 		return false
 	}
-	return errors.Is(err, syscall.EADDRINUSE)
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, platformAddrInUse)
 }
 
 func validateRunConfig(config runConfig) error {

@@ -5,6 +5,8 @@ package otlp
 import (
 	"net"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
 func setReuseSockopts(_, _ string, c syscall.RawConn) error {
@@ -21,3 +23,5 @@ func setReuseSockopts(_, _ string, c syscall.RawConn) error {
 func listenWithoutReuseAddr(addr string) (net.Listener, error) {
 	return net.Listen("tcp", addr)
 }
+
+var errAddrInUse error = windows.WSAEADDRINUSE
