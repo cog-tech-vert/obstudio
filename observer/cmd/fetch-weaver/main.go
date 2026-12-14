@@ -22,6 +22,7 @@ import (
 	"github.com/ulikunitz/xz"
 )
 
+// Keep semconvRegistry in observer/internal/validator in step with this version.
 const (
 	weaverVersion = "v0.25.1"
 	downloadBase  = "https://github.com/open-telemetry/weaver/releases/download/" + weaverVersion
