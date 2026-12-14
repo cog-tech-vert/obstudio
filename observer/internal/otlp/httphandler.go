@@ -116,6 +116,18 @@ func (h *otlpHTTPHandler) handleTraces(ctx context.Context, w http.ResponseWrite
 		h.store.AddSpansForConnection(connID, ConvertTraces(td))
 		exportTracesAsync(h.tracesExporter, td)
 	}
+	writeExportSuccess(w, isProto)
+}
+
+// writeExportSuccess answers a successful export in the request's encoding, as
+// OTLP/HTTP requires: protobuf clients decode the body as an Export*Response.
+func writeExportSuccess(w http.ResponseWriter, isProto bool) {
+	if isProto {
+		// An Export*Response with no partial success encodes to zero bytes.
+		w.Header().Set("Content-Type", "application/x-protobuf")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte("{}"))
@@ -155,9 +167,7 @@ func (h *otlpHTTPHandler) handleMetrics(w http.ResponseWriter, body []byte, isPr
 	}
 	h.store.AddMetricsForConnection(connID, ConvertMetrics(md))
 	exportMetricsAsync(h.exporter, md)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("{}"))
+	writeExportSuccess(w, isProto)
 }
 
 func (h *otlpHTTPHandler) handleLogs(w http.ResponseWriter, body []byte, isProto bool, connID string) {
@@ -176,9 +186,7 @@ func (h *otlpHTTPHandler) handleLogs(w http.ResponseWriter, body []byte, isProto
 	exporter := logsExporterForIngest(h.logsExporter)
 	h.store.AddLogsForConnection(connID, ConvertLogs(ld))
 	exportLogsAsync(exporter, ld)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("{}"))
+	writeExportSuccess(w, isProto)
 }
 
 // readBody preserves the existing ordinary OTLP limit behavior while bounding
