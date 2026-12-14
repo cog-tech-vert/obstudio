@@ -136,9 +136,13 @@ type MetricDataPoint struct {
 	ownerConnID string `json:"-"`
 }
 
-// MarshalJSON always emits the fields that carry a point's measurement for
-// its metric type, so a zero gauge, counter, count, or sum is reported as 0
-// instead of being dropped by omitempty.
+// metricFlagNoRecordedValue is the OTLP DataPointFlags bit marking a point
+// that carries no measurement.
+const metricFlagNoRecordedValue = 1
+
+// MarshalJSON always emits the fields that carry a recorded point's
+// measurement for its metric type, so a zero gauge, counter, count, or sum is
+// reported as 0 instead of being dropped by omitempty.
 func (p MetricDataPoint) MarshalJSON() ([]byte, error) {
 	type plain MetricDataPoint
 	out := struct {
@@ -147,10 +151,11 @@ func (p MetricDataPoint) MarshalJSON() ([]byte, error) {
 		Count *uint64  `json:"count,omitempty"`
 		Sum   *float64 `json:"sum,omitempty"`
 	}{plain: plain(p)}
-	switch p.Type {
-	case "gauge", "sum":
+	recorded := p.Flags&metricFlagNoRecordedValue == 0
+	switch {
+	case recorded && (p.Type == "gauge" || p.Type == "sum"):
 		out.Value = &p.Value
-	case "histogram", "exponential_histogram", "summary":
+	case recorded && (p.Type == "histogram" || p.Type == "exponential_histogram" || p.Type == "summary"):
 		out.Count = &p.Count
 		if !p.SumUnset {
 			out.Sum = &p.Sum

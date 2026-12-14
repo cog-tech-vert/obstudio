@@ -2626,6 +2626,8 @@ func TestMetricDataPoint_ZeroMeasurementsAreIncludedInJSON(t *testing.T) {
 		{MetricDataPoint{Name: "latency", Type: "histogram", Timestamp: now, Count: 2, SumUnset: true}, []string{`"count":2`}, []string{`"sum":`}},
 		{MetricDataPoint{Name: "size", Type: "exponential_histogram", Timestamp: now, Count: 1, Min: new(float64), Max: new(float64)}, []string{`"count":1`, `"sum":0`, `"min":0`, `"max":0`}, []string{`"value":`}},
 		{MetricDataPoint{Name: "rpc", Type: "summary", Timestamp: now}, []string{`"count":0`, `"sum":0`}, []string{`"value":`}},
+		{MetricDataPoint{Name: "queue.depth", Type: "gauge", Timestamp: now, Flags: 1}, []string{`"flags":1`}, []string{`"value":`}},
+		{MetricDataPoint{Name: "latency", Type: "histogram", Timestamp: now, Flags: 1}, []string{`"flags":1`}, []string{`"count":`, `"sum":`}},
 	} {
 		encoded, err := json.Marshal(tc.point)
 		if err != nil {
