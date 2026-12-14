@@ -146,7 +146,7 @@ description.
 ## O11y OAuth sign-in settings
 
 The `o11yOAuth` section (`realm`, `orgId`, `clientId`, `clientSecret`) holds
-the values the Cloud tab pre-fills for O11y OAuth sign-in. It exists so the
+the values the Splunk tab pre-fills for O11y OAuth sign-in. It exists so the
 user does not retype them; it does not hold the access token.
 
 - **The access token is not a setting.** A successful sign-in hands the O11y
@@ -163,7 +163,7 @@ user does not retype them; it does not hold the access token.
   Manager. The Config Manager only decides whether the four values are saved.
   With the Config Manager off, the sign-in still works and still replaces the
   token, but the user enters the four values each time. With the protocol not
-  set to `O11Y_OAUTH`, there is no sign-in and the Cloud tab keeps the
+  set to `O11Y_OAUTH`, there is no sign-in and the Splunk tab keeps the
   copy-and-paste access token.
 
 ## Sections and keys
