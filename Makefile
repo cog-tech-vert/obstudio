@@ -26,7 +26,7 @@ PLUGIN_CODEX_ARCHIVE = $(PLUGIN_RELEASE_DIR)/obstudio_codex_$(PLUGIN_VERSION).zi
 PLUGIN_CLAUDE_ARCHIVE = $(PLUGIN_RELEASE_DIR)/obstudio_claude_$(PLUGIN_VERSION).zip
 RELEASE_TAG_ARG = $(if $(strip $(RELEASE_TAG)),--release-tag "$(RELEASE_TAG)",)
 
-.PHONY: help build build-client build-vsix stage-skills bundle-weaver stage-release-weaver sync-obstudio-plugin-skills check-obstudio-plugin-skills check-plugin-manifest-versions check-claude-plugin-validate stage-obstudio-plugin package-obstudio-plugin require-release-tag dev run load-severity-demo test test-extension test-client test-interactive-otel-scripts test-agent-policy agent-policy-check test-skill-description-length check-skill-description-length test-all tidy fmt vet eval-codex-home eval-codex-login eval-codex-auth eval-validation eval-validation-test eval-validation-report eval-sanity eval-sanity-test eval-sanity-report eval-sanity-ab eval-rubric eval-rubric-test eval-rubric-report eval-rubric-ab eval-runtime eval-runtime-test eval-runtime-report eval-runtime-ab eval-with-skill eval-with-baseline eval-ab eval-all eval-all-ab skill-eval skill-eval-all skill-eval-list skill-eval-ab skill-eval-ab-all test-eval-harness test-evals-all test-pytest-plugin build-pytest-plugin publish-pytest-plugin release-local release list-skills clean
+.PHONY: help build build-client build-vsix stage-skills bundle-weaver stage-release-weaver sync-obstudio-plugin-skills check-obstudio-plugin-skills check-plugin-manifest-versions check-claude-plugin-validate stage-obstudio-plugin package-obstudio-plugin require-release-tag dev run load-severity-demo test test-extension test-e2e test-client test-interactive-otel-scripts test-agent-policy agent-policy-check test-skill-description-length check-skill-description-length test-all tidy fmt vet eval-codex-home eval-codex-login eval-codex-auth eval-validation eval-validation-test eval-validation-report eval-sanity eval-sanity-test eval-sanity-report eval-sanity-ab eval-rubric eval-rubric-test eval-rubric-report eval-rubric-ab eval-runtime eval-runtime-test eval-runtime-report eval-runtime-ab eval-with-skill eval-with-baseline eval-ab eval-all eval-all-ab skill-eval skill-eval-all skill-eval-list skill-eval-ab skill-eval-ab-all test-eval-harness test-evals-all test-pytest-plugin build-pytest-plugin publish-pytest-plugin release-local release list-skills clean
 
 help: ## Show available targets
 	@grep -hE '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | \
@@ -103,6 +103,9 @@ test: stage-skills ## Run all Go tests
 
 test-extension: ## Run extension unit + integration tests
 	cd extension && npm ci && npm run test:all
+
+test-e2e: build ## Run Playwright browser e2e tests against the built binary
+	cd e2e && npm ci && npx playwright install chromium && npx playwright test
 
 test-client: ## Run client unit tests
 	cd $(GO_DIR)/client && npm ci && npx vitest run

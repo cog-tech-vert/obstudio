@@ -197,6 +197,7 @@ make test-all            # Go + Telemetry Explorer client + extension + interact
 make agent-policy-check  # agent instruction and repository-policy contracts
 npm run build            # root build path for binary + extension
 cd extension && npm test # VS Code-hosted extension tests
+make test-e2e            # Playwright browser e2e against the built binary (see e2e/README.md)
 ```
 
 ### Testing Policy
