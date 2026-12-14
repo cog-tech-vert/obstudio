@@ -355,19 +355,32 @@ aggregations or filters (for example a Latency detector with no filter, an
 Error detector filtered to `error.type`, and a Throughput detector with only
 the route filter) are not duplicates and are all expected.
 
+Every detector must follow `references/terraform-templates.md` "Splunk
+Detector Standards": a `${var.service_name} - <Signal> <condition>` name that
+is unique and names the signal rather than the raw metric, a one-sentence
+description, `obstudio`/service/category tags, a Splunk severity label, a
+readable rule description with the threshold, a plain-text tip, the optional
+`var.runbook_url`, and the shared `local.alert_subject`/`local.alert_body`
+alert message declared once in `detectors.tf`.
+
 ```hcl
 resource "signalfx_detector" "<category>_<sanitized_metric_name>" {
-  name        = "${var.service_name} <Category> - <metric_name>"
-  description = "Detects <category> anomalies for <metric_name>"
+  name        = "${var.service_name} - <Signal> <condition>"
+  description = "<What is measured> for ${var.service_name} compared with <threshold or baseline>."
+  tags        = ["obstudio", var.service_name, "<category>"]
 
   program_text = <<-EOF
     <SignalFlow program from template>
   EOF
 
   rule {
-    description  = "<Category> threshold breached"
-    severity     = "<severity from template>"
-    detect_label = "<label from template>"
+    description           = "<Signal> <comparison> <threshold and unit>"
+    severity              = "<severity from template>"
+    detect_label          = "<label from template>"
+    tip                   = "<one plain-text first action>"
+    runbook_url           = var.runbook_url
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
 
     notifications = [var.notification_channel]
   }
@@ -400,6 +413,12 @@ variable "service_name" {
 variable "notification_channel" {
   description = "Notification target for detector alerts"
   type        = string
+}
+
+variable "runbook_url" {
+  description = "Optional runbook URL attached to every detector rule"
+  type        = string
+  default     = null
 }
 
 # Per-detector threshold overrides
@@ -759,6 +778,11 @@ Validation requirements:
      hard-code either value
    - every rule `detect_label` matches a published detect label in
      `program_text`
+   - every detector meets the Splunk Detector Standards in
+     `references/terraform-templates.md`: unique standard name, concise
+     description, required tags, Splunk severity label, readable rule
+     description, plain-text tip, `var.runbook_url`, and the shared alert
+     subject/body
    - no user/session/request/trace IDs, raw prompts, raw content, API tokens,
      or secrets appear in filters, group-bys, or example variables
    - the exact set of metrics referenced by `data(...)` is a subset of the
@@ -793,12 +817,18 @@ because `.observe/otel-verify.md` is absent.
 Treat validator failure as configure failure and repair the generated files.
 The script validates file presence, HCL resource/variable references,
 provider credential/endpoint wiring, SignalFlow labels and service filters,
+Splunk detector naming and verbosity standards,
 sensitive identifiers, local-state ignore rules, reader-first heading order,
 matching configure statuses, and exact metric reconciliation against
 reader-first `Working` metric rows. `.observe/detectors.md` must inherit the
 result from `.observe/splunk-configure-verify.md`; the plan and its verification
 must never disagree. The script does not replace `terraform validate`; run both
-when Terraform is available. The bundled script validates detector resources,
+when Terraform is available. Standards violations in present fields (name
+prefix or length, description or tip length, non-Splunk severity, alert message
+variables in `tip` or `runbook_url`, tags without `obstudio`, duplicate names)
+fail validation. Missing standard fields are returned in
+`standards_warnings`; fix them in generated output, and list any that remain
+under Validation Notes. The bundled script validates detector resources,
 not dashboard resources; use the explicit dashboard evidence checks above and
 do not attribute dashboard proof to the script.
 
@@ -873,7 +903,7 @@ After generating all files and configure verification, present a summary:
 Files:
 - `.observe/terraform/detectors.tf` — N detector resources
 - `.observe/terraform/dashboards.tf` — service dashboard and panel resources when accepted metric evidence exists
-- `.observe/terraform/variables.tf` — realm, api_token, service_name, notification_channel + N threshold variables
+- `.observe/terraform/variables.tf` — realm, api_token, service_name, notification_channel, runbook_url + N threshold variables
 - `.observe/terraform/terraform.tfvars.example` — copy to `terraform.tfvars`, fill in credentials
 - `.observe/terraform/.gitignore` — excludes provider cache, local state, and credential tfvars
 - `.observe/terraform/.terraform.lock.hcl` — provider selection produced by successful init
@@ -911,9 +941,23 @@ provider "signalfx" {
   api_url    = "https://api.${var.realm}.signalfx.com"
 }
 
+locals {
+  alert_subject = "[{{ruleSeverity}}] {{{detectorName}}} {{#if anomalous}}triggered{{else}}cleared{{/if}}"
+  alert_body    = <<-EOT
+    {{#if anomalous}}**Triggered:**{{else}}**Cleared:**{{/if}} {{{readableRule}}}
+    **Rule:** {{{ruleName}}} ({{ruleSeverity}})
+    **Scope:** {{{dimensions}}}
+    **Time:** {{timestamp}}
+    **Detector:** {{{detectorUrl}}}
+    {{#if runbookUrl}}**Runbook:** {{{runbookUrl}}}{{/if}}
+    {{#if tip}}**Tip:** {{{tip}}}{{/if}}
+  EOT
+}
+
 resource "signalfx_detector" "latency_http_server_request_duration" {
-  name        = "${var.service_name} Latency - http.server.request.duration"
-  description = "Detects high p99 latency for http.server.request.duration"
+  name        = "${var.service_name} - P99 latency is above threshold"
+  description = "P99 of http.server.request.duration for ${var.service_name} compared with a static threshold in seconds."
+  tags        = ["obstudio", var.service_name, "latency"]
 
   program_text = <<-EOF
     A = data('http.server.request.duration', filter=filter('service.name', '${var.service_name}')).percentile(pct=99).publish(label='P99 Latency')
@@ -921,9 +965,13 @@ resource "signalfx_detector" "latency_http_server_request_duration" {
   EOF
 
   rule {
-    description  = "P99 latency exceeds threshold"
-    severity     = "Warning"
-    detect_label = "P99 Latency Too High"
+    description           = "P99 latency above ${var.latency_http_server_request_duration_threshold}s"
+    severity              = "Warning"
+    detect_label          = "P99 Latency Too High"
+    tip                   = "Check recent deploys and slow downstream dependencies for ${var.service_name}."
+    runbook_url           = var.runbook_url
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
 
     notifications = [var.notification_channel]
   }
@@ -953,6 +1001,12 @@ variable "service_name" {
 variable "notification_channel" {
   description = "Notification target for detector alerts"
   type        = string
+}
+
+variable "runbook_url" {
+  description = "Optional runbook URL attached to every detector rule"
+  type        = string
+  default     = null
 }
 
 variable "latency_http_server_request_duration_threshold" {

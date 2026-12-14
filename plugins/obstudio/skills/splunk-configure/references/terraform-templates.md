@@ -9,6 +9,61 @@ templates to generate `.observe/terraform/detectors.tf` resources.
 > dashboard chart generator). The detector templates below add the
 > `detect()/when()/threshold()` tail to that base fragment.
 
+## Splunk Detector Standards
+
+Every generated `signalfx_detector` follows these naming and verbosity
+standards, based on Splunk Observability Cloud's detector, alert message, and
+tagging guidance (detector name, rule name/description, severity, alert
+message subject/body, runbook, tip, and tags). The templates below already
+apply them; keep them when adapting a template to a readiness or GenAI
+category.
+
+| Field | Standard |
+|---|---|
+| `name` | `${var.service_name} - <Signal> <condition>` in sentence case, for example `${var.service_name} - P99 latency is above threshold`. Keep the text after `${var.service_name} - ` at 70 characters or fewer. Name the user-facing signal, not the raw metric. Names must be unique across `detectors.tf`; when two detectors of the same category exist for one service, append the distinguishing scope in parentheses, such as `(POST /payment)` or `(payments-db)`, and fall back to the metric name only when no route, operation, or dependency scope exists. |
+| `description` | One sentence, 250 characters or fewer, no line breaks: what is measured (metric, aggregation, scope) and how it alerts (static threshold or baseline). Do not repeat the name or add marketing text. |
+| `tags` | Include `obstudio`, `var.service_name`, and the detector category (for example `latency`). Splunk allows at most 20 tags per detector. |
+| `rule.severity` | One of Splunk's five severity labels, `Critical`, `Major`, `Minor`, `Warning`, or `Info`, taken from the category default below. |
+| `rule.description` | The readable alert condition Splunk shows as the rule name on the Alerts page and in notifications: `<Signal> <comparison> <threshold and unit>`, 100 characters or fewer, for example `P99 latency above ${var.latency_<metric_id>_threshold}s`. |
+| `rule.detect_label` | Title Case, 40 characters or fewer, unique within the detector, and identical to the label published by `program_text`. |
+| `rule.tip` | One plain-text first action, 250 characters or fewer. Splunk does not expand message variables in the Tip field, so never put `{{...}}` in it. |
+| `rule.runbook_url` | `var.runbook_url` (defaults to `null`, which omits the field). Splunk does not expand message variables in the Runbook field either. |
+| `rule.parameterized_subject` / `rule.parameterized_body` | `local.alert_subject` and `local.alert_body` from the shared `locals` block below, so every detector sends the same concise message. Do not write a custom per-detector message or paste raw program text, metric dumps, or long prose into it. |
+
+Declare the shared alert message once at the top of `detectors.tf`. It uses
+only Splunk alert message variables that every detector supports, so it stays
+valid for threshold and baseline programs alike:
+
+```hcl
+locals {
+  alert_subject = "[{{ruleSeverity}}] {{{detectorName}}} {{#if anomalous}}triggered{{else}}cleared{{/if}}"
+  alert_body    = <<-EOT
+    {{#if anomalous}}**Triggered:**{{else}}**Cleared:**{{/if}} {{{readableRule}}}
+    **Rule:** {{{ruleName}}} ({{ruleSeverity}})
+    **Scope:** {{{dimensions}}}
+    **Time:** {{timestamp}}
+    **Detector:** {{{detectorUrl}}}
+    {{#if runbookUrl}}**Runbook:** {{{runbookUrl}}}{{/if}}
+    {{#if tip}}**Tip:** {{{tip}}}{{/if}}
+  EOT
+}
+```
+
+Declare the runbook variable in `variables.tf`:
+
+```hcl
+variable "runbook_url" {
+  description = "Optional runbook URL attached to every detector rule"
+  type        = string
+  default     = null
+}
+```
+
+For readiness and GenAI categories, derive the name condition from the
+category's detect label, for example `Freshness Lag Too High` becomes
+`${var.service_name} - Freshness lag is above threshold` and
+`GenAI Provider Degraded` becomes `${var.service_name} - GenAI provider is degraded`.
+
 ## Latency Detector
 
 Monitors p99 latency using a static threshold on histogram percentile data.
@@ -18,8 +73,9 @@ Monitors p99 latency using a static threshold on histogram percentile data.
 
 ```hcl
 resource "signalfx_detector" "latency_<metric_id>" {
-  name        = "${var.service_name} Latency - <metric_name>"
-  description = "Detects high p99 latency for <metric_name>"
+  name        = "${var.service_name} - P99 latency is above threshold"
+  description = "P99 of <metric_name> for ${var.service_name} compared with a static threshold in seconds."
+  tags        = ["obstudio", var.service_name, "latency"]
 
   program_text = <<-EOF
     A = data('<metric_name>', filter=filter('service.name', '${var.service_name}')).percentile(pct=99).publish(label='P99 Latency')
@@ -27,9 +83,13 @@ resource "signalfx_detector" "latency_<metric_id>" {
   EOF
 
   rule {
-    description  = "P99 latency exceeds threshold"
-    severity     = "Warning"
-    detect_label = "P99 Latency Too High"
+    description           = "P99 latency above ${var.latency_<metric_id>_threshold}s"
+    severity              = "Warning"
+    detect_label          = "P99 Latency Too High"
+    tip                   = "Check recent deploys and slow downstream dependencies for ${var.service_name}."
+    runbook_url           = var.runbook_url
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
 
     notifications = [var.notification_channel]
   }
@@ -55,8 +115,9 @@ Monitors error rates using sudden-change detection against recent history.
 
 ```hcl
 resource "signalfx_detector" "error_<metric_id>" {
-  name        = "${var.service_name} Error - <metric_name>"
-  description = "Detects sudden error rate increase for <metric_name>"
+  name        = "${var.service_name} - Error rate is above baseline"
+  description = "Error count from <metric_name> for ${var.service_name} compared with its 1h baseline (5m window)."
+  tags        = ["obstudio", var.service_name, "error"]
 
   program_text = <<-EOF
     from signalfx.detectors.against_recent import against_recent
@@ -65,9 +126,13 @@ resource "signalfx_detector" "error_<metric_id>" {
   EOF
 
   rule {
-    description  = "Error rate deviates from recent baseline"
-    severity     = "Critical"
-    detect_label = "Error Rate Anomaly"
+    description           = "Error rate ${var.error_<metric_id>_stddev} stddev above 1h baseline"
+    severity              = "Critical"
+    detect_label          = "Error Rate Anomaly"
+    tip                   = "Check recent deploys and the top error types for ${var.service_name}."
+    runbook_url           = var.runbook_url
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
 
     notifications = [var.notification_channel]
   }
@@ -100,8 +165,9 @@ Monitors resource saturation using a static threshold on gauge values.
 
 ```hcl
 resource "signalfx_detector" "saturation_<metric_id>" {
-  name        = "${var.service_name} Saturation - <metric_name>"
-  description = "Detects high saturation for <metric_name>"
+  name        = "${var.service_name} - Saturation is above threshold"
+  description = "Mean of <metric_name> for ${var.service_name} compared with a static saturation threshold."
+  tags        = ["obstudio", var.service_name, "saturation"]
 
   program_text = <<-EOF
     A = data('<metric_name>', filter=filter('service.name', '${var.service_name}')).mean().publish(label='Saturation')
@@ -109,9 +175,13 @@ resource "signalfx_detector" "saturation_<metric_id>" {
   EOF
 
   rule {
-    description  = "Saturation exceeds threshold"
-    severity     = "Warning"
-    detect_label = "Saturation Too High"
+    description           = "Saturation above ${var.saturation_<metric_id>_threshold}"
+    severity              = "Warning"
+    detect_label          = "Saturation Too High"
+    tip                   = "Check traffic growth and whether ${var.service_name} needs more capacity."
+    runbook_url           = var.runbook_url
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
 
     notifications = [var.notification_channel]
   }
@@ -137,8 +207,9 @@ Monitors request throughput using sudden-change detection against recent history
 
 ```hcl
 resource "signalfx_detector" "throughput_<metric_id>" {
-  name        = "${var.service_name} Throughput - <metric_name>"
-  description = "Detects sudden throughput change for <metric_name>"
+  name        = "${var.service_name} - Throughput deviates from baseline"
+  description = "Request count from <metric_name> for ${var.service_name} compared with its 1h baseline in both directions (5m window)."
+  tags        = ["obstudio", var.service_name, "throughput"]
 
   program_text = <<-EOF
     from signalfx.detectors.against_recent import against_recent
@@ -147,9 +218,13 @@ resource "signalfx_detector" "throughput_<metric_id>" {
   EOF
 
   rule {
-    description  = "Throughput deviates from recent baseline"
-    severity     = "Major"
-    detect_label = "Throughput Anomaly"
+    description           = "Throughput ${var.throughput_<metric_id>_stddev} stddev from 1h baseline"
+    severity              = "Major"
+    detect_label          = "Throughput Anomaly"
+    tip                   = "Check upstream callers, load balancer health, and recent deploys for ${var.service_name}."
+    runbook_url           = var.runbook_url
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
 
     notifications = [var.notification_channel]
   }
@@ -181,7 +256,7 @@ throughput. See `../../references/signalflow-patterns.md`
 
 Use these defaults for APM readiness categories from
 `detector-classification.md`. Generate concrete HCL with the same
-`signalfx_detector` resource shape used above.
+`signalfx_detector` resource shape and Splunk Detector Standards used above.
 
 | Category | SignalFlow Method | Default | Severity | Detect Label |
 |---|---|---|---|---|
@@ -207,7 +282,7 @@ signal.
 
 Use these defaults for GenAI categories from
 `detector-classification.md`. Generate concrete HCL with the same
-`signalfx_detector` resource shape used above.
+`signalfx_detector` resource shape and Splunk Detector Standards used above.
 
 | Category | SignalFlow Method | Default | Severity | Detect Label |
 |---|---|---|---|---|
@@ -414,3 +489,5 @@ The user workflow is:
 | `<metric_id>` | Sanitized metric name (dots/hyphens to underscores, no leading digits) |
 | `<metric_name>` | Original metric name as it appears in telemetry |
 | `var.service_name` | From `variables.tf`; defaults to the service name in the audit report |
+| `var.runbook_url` | From `variables.tf`; optional runbook link, `null` by default |
+| `local.alert_subject` / `local.alert_body` | Shared alert message from the `locals` block in `detectors.tf` |
