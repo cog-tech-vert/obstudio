@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -88,7 +89,7 @@ func wantMessage(t *testing.T, st Status, path, p string) string {
 			return "Some settings could not be read from " + p + ", so safe defaults are in use. " + e + " " + fix
 		}
 		return "Some settings could not be read from " + p + ", so your last valid settings are in use. " + e + " " + fix
-	case st.State == StateOK && len(diags) > 0:
+	case st.State == StateOK && slices.ContainsFunc(diags, func(d userconfig.Diagnostic) bool { return !d.Harmless }):
 		return "Some entries in " + p + " are not recognized and have no effect."
 	}
 	return ""

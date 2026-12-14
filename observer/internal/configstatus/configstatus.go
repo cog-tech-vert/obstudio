@@ -116,7 +116,7 @@ func (b *Builder) Build() Status {
 		}
 		errText := strings.NewReplacer("\r", " ", "\n", " ").Replace(err.Error())
 		st.Message = readFail + inUse + errText + " " + fixSentence
-	case st.State == StateOK && len(diags) > 0:
+	case st.State == StateOK && len(st.Diagnostics) > 0:
 		st.Message = "Some entries in " + b.display + " are not recognized and have no effect."
 	}
 	return st
