@@ -268,8 +268,10 @@ jobs:
           go test ./internal/api -run '^(TestSplunkCloudSessionConnectionLeavesSavedSettingsUntouched|TestCloudSessionRollbackRestoresRuntimeWithoutSaving|TestCloudSaveFailureExplainsStorageAndLaunchOwnership|TestLogsSessionConnectionDoesNotUsePersistence)$' -count=1 -timeout=60s -v
 
       - name: Verify OTLP ports are not shared and rebind after restart
+        shell: bash
         working-directory: observer
         run: |
+          set -euo pipefail
           go test ./internal/otlp -run '^TestOTLPListeners' -count=1 -timeout=60s -v
           go test ./cmd/obstudio -run '^TestIsAddrInUseError' -count=1 -timeout=60s -v
 
