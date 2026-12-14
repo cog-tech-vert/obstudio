@@ -2049,6 +2049,9 @@ This step is REQUIRED whenever `.vscode/launch.json` exists.
   summary with added, modified, and removed traces/spans, metrics, logs/events,
   runtime/config, and dependencies. If no prior audit existed, state that the
   report establishes the implementation baseline.
+- Apply **Agent Instructions For Future Iterations** below and report the
+  agent instruction file created, updated, unchanged, or skipped, with the
+  reason for a skip.
 - Include local configuration files actually created or modified, including
   gitignored `.env`, in `Files Changed` and the runtime/config change summary.
   Build this list from performed edits as well as Git status; an ignored file
@@ -2119,6 +2122,47 @@ This step is REQUIRED whenever `.vscode/launch.json` exists.
   streaming, token/context, prompt/response, safety/policy, AI-derived data,
   model/config rollout, or AI-owned cache/session owner that still blocks
   detector-ready coverage.
+
+
+#### Agent Instructions For Future Iterations
+
+Later agent edits often add endpoints or business logic without telemetry.
+After implementation passes the compile/type/import gate, record how this
+service is instrumented so future coding agents keep new code instrumented
+without rerunning `$otel-audit` and `$otel-instrument` for every change.
+
+1. Target the `AGENTS.md` at the instrumented service root; in a monorepo, a
+   nested service `AGENTS.md` keeps the guidance scoped to that service. Create
+   it when absent. Do not create or edit `CLAUDE.md`,
+   `.github/copilot-instructions.md`, `.cursor/rules/`, or other host-specific
+   instruction files; list any that exist in the report as not updated.
+2. Write exactly one block delimited by
+   `<!-- otel-instrument:begin -->` and `<!-- otel-instrument:end -->` under
+   an `## Observability` heading. On rerun, replace that block in place;
+   never append a second copy. Preserve every byte outside the block.
+3. Keep the block short and specific to this repository, derived from the
+   implemented code rather than generic advice:
+   - where telemetry is initialized and the existing tracer, meter, and logger
+     providers new code must reuse;
+   - the service-name and OTLP endpoint environment variables;
+   - the auto-instrumentation and log bridge already in place, and the custom
+     span and metric names with their files;
+   - the rule: when adding or changing HTTP/RPC endpoints, message consumers,
+     scheduled jobs, outbound dependency clients, GenAI calls, or complex
+     business logic, instrument them in the same change by following these
+     patterns and the `$otel-instrument` Fast Path; keep span and metric names
+     low-cardinality and keep secrets and PII out of attributes, events, and
+     logs; run `$otel-verify` when it is available;
+   - when a change spans several services or new runtimes, run `$otel-audit`
+     first.
+4. Never write credentials, tokens, endpoint headers, or `.env` values into the
+   block.
+5. Skip this step when the user declines agent-instruction changes, the run is
+   audit-only, or implementation was blocked before the gate passed. Report the
+   skip and its reason.
+6. List the file in the Markdown report's `Files Changed`. It is not an audit
+   finding: do not add an ID or `changes` record for it to
+   `.observe/otel-instrumentation.json`.
 
 ## Scope
 
