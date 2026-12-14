@@ -276,6 +276,23 @@ func (ct *ConnTracker) removeGRPCConn(id string) {
 	ct.store.EvictConnection(id)
 }
 
+// listenOTLP binds a public OTLP port so that no other process can share it:
+// a second receiver on the same address (an OpenTelemetry Collector, another
+// obstudio) gets EADDRINUSE instead of silently splitting traffic, and that
+// error is what the singleton check in cmd/obstudio relies on.
+//
+// The stdlib defaults already give this, so keep them: SO_REUSEPORT is never
+// set, and the SO_REUSEADDR that Go sets on Unix does not let a second socket
+// bind an address that has a live listener. It only lets a restarted obstudio
+// bind past accepted connections still in TIME_WAIT; dropping it would break
+// quick restarts. Windows sets no options, and a default socket bound to a
+// specific address there already behaves like SO_EXCLUSIVEADDRUSE, which would
+// additionally block rebinding until old connections drain. See
+// listen_test.go for the pinned behavior.
+func listenOTLP(addr string) (net.Listener, error) {
+	return net.Listen("tcp", addr)
+}
+
 // --- gRPC proxy ---
 
 func (ct *ConnTracker) startGRPCProxy(listenAddr, backendAddr string) error {
@@ -283,7 +300,7 @@ func (ct *ConnTracker) startGRPCProxy(listenAddr, backendAddr string) error {
 		return err
 	}
 
-	ln, err := net.Listen("tcp", listenAddr)
+	ln, err := listenOTLP(listenAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", listenAddr, err)
 	}
@@ -493,7 +510,7 @@ type ctxKeyRawConn struct{}
 func (ct *ConnTracker) startHTTPHandler(listenAddr string) error {
 	handler := &otlpHTTPHandler{store: ct.store, ct: ct, exporter: ct.exporter, tracesExporter: ct.tracesExporter, logsExporter: ct.logsExporter}
 
-	ln, err := net.Listen("tcp", listenAddr)
+	ln, err := listenOTLP(listenAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", listenAddr, err)
 	}

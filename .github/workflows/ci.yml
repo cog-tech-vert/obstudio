@@ -267,6 +267,10 @@ jobs:
           go test ./cmd/obstudio -run '^Test(CloudRefusalBeforeWriteKeepsSavedStateWithoutPendingCleanup|LogsRefusalBeforeWriteDoesNotCreateAConnectionOrPendingCleanup)$' -count=1 -timeout=60s -v
           go test ./internal/api -run '^(TestSplunkCloudSessionConnectionLeavesSavedSettingsUntouched|TestCloudSessionRollbackRestoresRuntimeWithoutSaving|TestCloudSaveFailureExplainsStorageAndLaunchOwnership|TestLogsSessionConnectionDoesNotUsePersistence)$' -count=1 -timeout=60s -v
 
+      - name: Verify OTLP ports are not shared and rebind after restart
+        working-directory: observer
+        run: go test ./internal/otlp -run '^TestOTLPListeners' -count=1 -timeout=60s -v
+
       - name: Run Splunk Observability Studio plugin Claude hook launcher tests
         run: node --test plugins/obstudio/hooks/tests/test_emit_claude.js
 
