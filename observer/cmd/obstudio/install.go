@@ -1982,7 +1982,7 @@ func userConfigDir() string {
 }
 
 const (
-	remoteO11yConnectorPackage = "@splunk/o11y-mcp-connect"
+	remoteO11yConnectorPackage = "@splunk/o11y-mcp-connect@0.1.4"
 	remoteO11yManualSetup      = "see https://www.npmjs.com/package/@splunk/o11y-mcp-connect for manual setup."
 )
 
@@ -2061,6 +2061,11 @@ func readPromptLine(r io.Reader) string {
 
 func runRemoteO11yConnector(npxPath string, args []string) error {
 	cmd := exec.Command(npxPath, args...)
+	// The connector only writes user-scope configs; running from the home
+	// directory keeps a project .npmrc in the current checkout out of npx.
+	if home, err := os.UserHomeDir(); err == nil {
+		cmd.Dir = home
+	}
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

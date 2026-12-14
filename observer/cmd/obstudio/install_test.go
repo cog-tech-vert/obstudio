@@ -453,7 +453,7 @@ func TestMaybeConnectRemoteO11yPromptsAndRunsConnectorForMappedTargets(t *testin
 	if len(*calls) != 1 {
 		t.Fatalf("connector calls = %+v, want 1", *calls)
 	}
-	want := []string{"-y", "@splunk/o11y-mcp-connect", "connect", "--ide", "cursor,vscode"}
+	want := []string{"-y", "@splunk/o11y-mcp-connect@0.1.4", "connect", "--ide", "cursor,vscode"}
 	if (*calls)[0].path != "/usr/bin/npx" || !slices.Equal((*calls)[0].args, want) {
 		t.Fatalf("connector call = %+v, want npx %v", (*calls)[0], want)
 	}
