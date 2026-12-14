@@ -8,7 +8,7 @@
     "eval_kind": "validation",
     "ab_enabled": false,
     "skill": "otel-instrument",
-    "run_id": "20261210T182141875304Z",
+    "run_id": "20261214T190522194636Z",
     "config_path": "evals/codex-evals.validation.toml",
     "agent_model": "gpt-6-luna",
     "judge_model": "",
@@ -183,7 +183,7 @@
       "eval_dir": "evals/go/kvstore",
       "skill_path": "skills/otel-instrument",
       "sanity_check_count": 0,
-      "rubric_check_count": 11,
+      "rubric_check_count": 12,
       "runtime_check_count": 0
     },
     {
@@ -1021,12 +1021,12 @@
     "case_count": 94,
     "prompt_count": 94,
     "sanity_check_count": 0,
-    "rubric_check_count": 1263,
+    "rubric_check_count": 1265,
     "runtime_check_count": 9
   },
   "source": {
     "digest_version": 4,
-    "digest": "55e158a83724d3a1a94bcd37905b1caed9429f56451c0c27b3c39098e8619d14",
+    "digest": "ced030409ec851a2045a757d86bf655b044c805ad21397c7ab77047f3b410560",
     "eval_kinds": [
       "rubric",
       "runtime",
@@ -1042,7 +1042,7 @@
       "evals/go/chi-basic/go.mod": "2963ccc3e88e192ae7404763290907e6a14941d7f2c8bb0b1e65c247f11d57fb",
       "evals/go/chi-basic/main.go": "67a02fcffb4742f16d07db28f1fc45f284f115b27d12979baa942489936b5f96",
       "evals/go/chi-basic/main_test.go": "3086542870045245dcebf75d9eb05757be21704600ed92db982a06492d5efeb2",
-      "skills/otel-instrument/SKILL.md": "12aba620384bc599daa1c49d229becfcca95c14514e70e5b57d4b5326f00071f",
+      "skills/otel-instrument/SKILL.md": "d974cdc8889195e83446bede9c3c6c04dfa1ccf212cb6aa42a6aa980c2d0ec2a",
       "skills/otel-instrument/references/json-approval-handoff.md": "eaafa393d5eacd566522f926e814136408076539b2b000f964357e048f4e5fe8",
       "skills/otel-instrument/references/languages/go.md": "1597efa032918f881dca166d4794b015084d6eba5c4958023fbf20f07bedbf2c",
       "skills/otel-instrument/references/languages/java.md": "a39c0611a0902e87e1bd435b3ad4240159661d0595b3cc3207c85817dbf5e82a",
@@ -1450,7 +1450,7 @@
       "evals/go/kvstore/spec.md": "4eb0f6f554cb707e1a3290b6b76a1f5e74af5100d2938fb2734e079798d29c7a",
       "evals/go/kvstore/eval/inputs/otel-audit.json": "25af4fbe2d9f0142e2423984f76bd87c79310318f3b8c4c80464c513e84fc9fc",
       "evals/go/kvstore/eval/qual/incident-readiness.json": "528e4258800b4f152cc6f2cc367bf160b06815bda2e98ddbfe63e3df19e00ac0",
-      "evals/go/kvstore/eval/qual/instrument.json": "424f3713773685fb1947c36602206747299c662631731a134ce03e324a7d2738",
+      "evals/go/kvstore/eval/qual/instrument.json": "32c7143774ee8fe9f69920877e8832e4df40c0b226eb5e0ed1ab1c6dffc23482",
       "evals/go/kvstore/eval/runtime/App.Dockerfile": "a5fd8ddcda7b4d4aa9345c8b1f906ed8455a7e6b542731dd41ffad176f573d43",
       "evals/go/kvstore/eval/runtime/docker-compose.yml": "59c1611b85c4eb8becc363a29be591f1946503a82ce33d98dc9a41a4cd9453d2",
       "evals/go/kvstore/eval/runtime/instrument.json": "4e8e051e61da3c95d54bc92e7c1cbb6c20872b2cad82873ce189eec08ad514fa",
