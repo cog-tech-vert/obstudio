@@ -3114,5 +3114,151 @@ variable "service_name" {
         self.assertIn("variables.tf does not declare realm", result["errors"])
 
 
+STANDARD_PROVIDER = """provider "signalfx" {
+  auth_token = var.api_token
+  api_url    = "https://api.${var.realm}.signalfx.com"
+}
+
+locals {
+  alert_subject = "[{{ruleSeverity}}] {{{detectorName}}} {{#if anomalous}}triggered{{else}}cleared{{/if}}"
+  alert_body    = <<-EOT
+    {{#if anomalous}}**Triggered:**{{else}}**Cleared:**{{/if}} {{{readableRule}}}
+    {{#if tip}}**Tip:** {{{tip}}}{{/if}}
+  EOT
+}
+"""
+
+
+def standard_detector(
+    resource_id: str = "latency",
+    *,
+    name: str = "${var.service_name} - P99 latency is above threshold",
+    description: str = "P99 of http.server.request.duration for ${var.service_name} compared with a static threshold.",
+    tags: str = '["obstudio", var.service_name, "latency"]',
+    severity: str = "Warning",
+    rule_description: str = "P99 latency above 2s",
+    tip: str = "Check recent deploys for ${var.service_name}.",
+    runbook_url: str = "var.runbook_url",
+    metric: str = METRIC,
+    service_filter: str = "var.service_name",
+) -> str:
+    return f"""
+resource "signalfx_detector" "{resource_id}" {{
+  name        = "{name}"
+  description = "{description}"
+  tags        = {tags}
+
+  program_text = <<-EOF
+    signal = data('{metric}', filter=filter('service.name', {service_filter}))
+    signal.publish('High latency')
+  EOF
+
+  rule {{
+    description           = "{rule_description}"
+    severity              = "{severity}"
+    detect_label          = "High latency"
+    tip                   = "{tip}"
+    runbook_url           = {runbook_url}
+    parameterized_subject = local.alert_subject
+    parameterized_body    = local.alert_body
+  }}
+}}
+"""
+
+
+class DetectorStandardsTest(unittest.TestCase):
+    def validate_detectors(self, *detectors: str) -> dict[str, object]:
+        with tempfile.TemporaryDirectory() as directory:
+            args = write_validation_fixture(Path(directory))
+            (args.terraform_dir / "detectors.tf").write_text(
+                STANDARD_PROVIDER + "".join(detectors), encoding="utf-8"
+            )
+            return MODULE.validate(args)
+
+    def test_accepts_standard_detector_without_warnings(self) -> None:
+        result = self.validate_detectors(standard_detector())
+
+        self.assertEqual(result["result"], "PASS", result["errors"])
+        self.assertEqual(result["standards_warnings"], [])
+
+    def test_warns_but_passes_when_standard_fields_are_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            result = MODULE.validate(write_validation_fixture(Path(directory)))
+
+        self.assertEqual(result["result"], "PASS", result["errors"])
+        for warning in (
+            "latency: missing detector name",
+            "latency: missing detector description",
+            "latency: missing tags",
+            "latency: rule is missing severity",
+            "latency: rule is missing description",
+            "latency: rule is missing tip",
+            "latency: rule is missing parameterized_subject",
+            "latency: rule is missing parameterized_body",
+        ):
+            self.assertIn(warning, result["standards_warnings"])
+
+    def test_rejects_name_without_service_prefix(self) -> None:
+        result = self.validate_detectors(standard_detector(name="Latency - http.server.request.duration"))
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn(
+            "latency: detector name must start with '${var.service_name} - '", result["errors"]
+        )
+
+    def test_rejects_overlong_name(self) -> None:
+        result = self.validate_detectors(standard_detector(name="${var.service_name} - " + "x" * 71))
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn(
+            "latency: detector name exceeds 70 characters after the service prefix", result["errors"]
+        )
+
+    def test_rejects_duplicate_detector_names(self) -> None:
+        result = self.validate_detectors(
+            standard_detector("latency"),
+            standard_detector("latency_checkout", service_filter="'checkout'"),
+        )
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn(
+            "duplicate detector name '${var.service_name} - P99 latency is above threshold'",
+            result["errors"],
+        )
+
+    def test_rejects_overlong_descriptions(self) -> None:
+        result = self.validate_detectors(
+            standard_detector(description="d" * 251, rule_description="r" * 101)
+        )
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn("latency: detector description exceeds 250 characters", result["errors"])
+        self.assertIn("latency: rule description exceeds 100 characters", result["errors"])
+
+    def test_rejects_non_splunk_severity(self) -> None:
+        result = self.validate_detectors(standard_detector(severity="High"))
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn("latency: rule severity 'High' is not a Splunk severity label", result["errors"])
+
+    def test_rejects_alert_message_variables_in_tip_and_runbook(self) -> None:
+        result = self.validate_detectors(
+            standard_detector(
+                tip="Check {{dimensions}} first.",
+                runbook_url='"https://runbooks.example/{{detectorId}}"',
+            )
+        )
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn("latency: rule tip cannot use alert message variables", result["errors"])
+        self.assertIn("latency: rule runbook_url cannot use alert message variables", result["errors"])
+
+    def test_rejects_tags_without_obstudio(self) -> None:
+        result = self.validate_detectors(standard_detector(tags='[var.service_name, "latency"]'))
+
+        self.assertEqual(result["result"], "FAIL")
+        self.assertIn('latency: tags must include "obstudio"', result["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()

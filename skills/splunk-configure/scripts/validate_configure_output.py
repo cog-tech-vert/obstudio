@@ -37,6 +37,16 @@ CONFIGURE_VERIFY_HEADINGS = (
     "Validation Notes",
     "Next Steps",
 )
+SPLUNK_SEVERITIES = frozenset({"Critical", "Major", "Minor", "Warning", "Info"})
+DETECTOR_NAME_PREFIX = "${var.service_name} - "
+MAX_NAME_SUFFIX_LENGTH = 70
+MAX_DETECTOR_DESCRIPTION_LENGTH = 250
+MAX_RULE_DESCRIPTION_LENGTH = 100
+MAX_TIP_LENGTH = 250
+STANDARD_STRING_ATTRS = frozenset({"name", "description", "severity", "tip", "runbook_url"})
+RULE_START = re.compile(r"\brule\s*\{")
+TAGS_LIST = re.compile(r"\btags\s*=\s*\[([^\]]*)\]")
+ALERT_MESSAGE_VARIABLE = re.compile(r"\{\{")
 FORBIDDEN_PROGRAM_PATTERNS = {
     "raw prompt/content": re.compile(r"\b(raw[._ -]?(?:prompt|content|completion)|prompt[._ -]?text)\b", re.I),
     "request identity": re.compile(r"\b(?:request|session|user|tenant|org|trace)[._-]?(?:id|identifier)\b", re.I),
@@ -958,6 +968,99 @@ def detector_blocks(text: str) -> list[tuple[str, str]]:
     return blocks
 
 
+def _string_attr(view: str, original: str, attr: str) -> tuple[str | None, bool]:
+    """Return (quoted value, is_heredoc) for the first `attr = ...` in view,
+    reading the value from original at the same indices."""
+    match = re.search(rf"(?m)^[ \t]*{attr}\s*=\s*(\"(?:\\.|[^\"\\])*\"|<<)", view)
+    if match is None:
+        return None, False
+    if match.group(1) == "<<":
+        return None, True
+    start, end = match.span(1)
+    return original[start + 1 : end - 1], False
+
+
+def detector_standards(
+    resource_id: str, block: str, searchable: str
+) -> tuple[str | None, list[str], list[str]]:
+    """Check one detector against the Splunk Detector Standards in
+    references/terraform-templates.md. A present field that breaks a standard
+    is an error; a missing standard field is a warning so older hand-written
+    detectors stay valid. Returns (detector name, errors, warnings)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    view = _blank_hcl_string_values(searchable, keep_attrs=STANDARD_STRING_ATTRS)
+    rules: list[tuple[int, int]] = []
+    for match in RULE_START.finditer(view):
+        opening = view.find("{", match.start())
+        rules.append((match.start(), matching_brace(view, opening) + 1))
+    top_chars = list(view)
+    for start, end in rules:
+        for index in range(start, end):
+            if top_chars[index] not in "\r\n":
+                top_chars[index] = " "
+    top = "".join(top_chars)
+
+    name, _ = _string_attr(top, block, "name")
+    if name is None:
+        warnings.append(f"{resource_id}: missing detector name")
+    elif not name.startswith(DETECTOR_NAME_PREFIX):
+        errors.append(f"{resource_id}: detector name must start with {DETECTOR_NAME_PREFIX!r}")
+    elif len(name) - len(DETECTOR_NAME_PREFIX) > MAX_NAME_SUFFIX_LENGTH:
+        errors.append(
+            f"{resource_id}: detector name exceeds {MAX_NAME_SUFFIX_LENGTH} characters after the service prefix"
+        )
+
+    description, is_heredoc = _string_attr(top, block, "description")
+    if is_heredoc:
+        warnings.append(f"{resource_id}: detector description should be a single line")
+    elif description is None:
+        warnings.append(f"{resource_id}: missing detector description")
+    elif len(description) > MAX_DETECTOR_DESCRIPTION_LENGTH:
+        errors.append(
+            f"{resource_id}: detector description exceeds {MAX_DETECTOR_DESCRIPTION_LENGTH} characters"
+        )
+
+    tags = TAGS_LIST.search(top)
+    if tags is None:
+        warnings.append(f"{resource_id}: missing tags")
+    elif '"obstudio"' not in block[tags.start(1) : tags.end(1)]:
+        errors.append(f"{resource_id}: tags must include \"obstudio\"")
+
+    for start, end in rules:
+        rule_view = view[start:end]
+        rule_text = block[start:end]
+        severity, _ = _string_attr(rule_view, rule_text, "severity")
+        if severity is None:
+            warnings.append(f"{resource_id}: rule is missing severity")
+        elif severity not in SPLUNK_SEVERITIES:
+            errors.append(f"{resource_id}: rule severity {severity!r} is not a Splunk severity label")
+        rule_description, is_heredoc = _string_attr(rule_view, rule_text, "description")
+        if is_heredoc:
+            warnings.append(f"{resource_id}: rule description should be a single line")
+        elif rule_description is None:
+            warnings.append(f"{resource_id}: rule is missing description")
+        elif len(rule_description) > MAX_RULE_DESCRIPTION_LENGTH:
+            errors.append(f"{resource_id}: rule description exceeds {MAX_RULE_DESCRIPTION_LENGTH} characters")
+        tip, is_heredoc = _string_attr(rule_view, rule_text, "tip")
+        if is_heredoc:
+            warnings.append(f"{resource_id}: rule tip should be a single line")
+        elif tip is None:
+            warnings.append(f"{resource_id}: rule is missing tip")
+        else:
+            if ALERT_MESSAGE_VARIABLE.search(tip):
+                errors.append(f"{resource_id}: rule tip cannot use alert message variables")
+            if len(tip) > MAX_TIP_LENGTH:
+                errors.append(f"{resource_id}: rule tip exceeds {MAX_TIP_LENGTH} characters")
+        runbook, _ = _string_attr(rule_view, rule_text, "runbook_url")
+        if runbook is not None and ALERT_MESSAGE_VARIABLE.search(runbook):
+            errors.append(f"{resource_id}: rule runbook_url cannot use alert message variables")
+        for attr in ("parameterized_subject", "parameterized_body"):
+            if not re.search(rf"(?m)^[ \t]*{attr}\s*=", rule_view):
+                warnings.append(f"{resource_id}: rule is missing {attr}")
+    return name, errors, warnings
+
+
 def report_status(text: str, name: str, errors: list[str]) -> str | None:
     matches = REPORT_STATUS.findall(text)
     if len(matches) != 1:
@@ -1030,9 +1133,20 @@ def validate(args: argparse.Namespace) -> dict[str, object]:
     allowed = verified | set(args.allow_source_only_metric)
     detector_metrics: list[str] = []
     detector_signatures: list[tuple[str, str | None, str]] = []
+    detector_names: list[str] = []
+    standards_warnings: list[str] = []
 
     for resource_id, block in blocks:
         searchable = _blank_comment_lines(block)
+        try:
+            name, standards_errors, block_warnings = detector_standards(resource_id, block, searchable)
+        except ValueError as error:
+            errors.append(f"{resource_id}: malformed rule block ({error})")
+        else:
+            errors.extend(standards_errors)
+            standards_warnings.extend(block_warnings)
+            if name is not None:
+                detector_names.append(name)
         decoy_blanked = _blank_decoy_fields(searchable)
         program_body = program_text_body(block, searchable)
         program_searchable = _blank_comment_lines(program_body)
@@ -1116,6 +1230,9 @@ def validate(args: argparse.Namespace) -> dict[str, object]:
             if pattern.search(searchable):
                 errors.append(f"{resource_id}: unsafe {description} appears in detector program")
 
+    duplicate_names = sorted({name for name in detector_names if detector_names.count(name) > 1})
+    for name in duplicate_names:
+        errors.append(f"duplicate detector name {name!r}")
     if len(detector_signatures) != len(set(detector_signatures)):
         errors.append(
             "two detectors read the same metric with the same aggregation and attribute "
@@ -1196,6 +1313,7 @@ def validate(args: argparse.Namespace) -> dict[str, object]:
         "reported_status": configure_status,
         "source_only_exceptions": sorted(args.allow_source_only_metric),
         "errors": errors,
+        "standards_warnings": standards_warnings,
     }
 
 

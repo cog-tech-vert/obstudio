@@ -89,15 +89,28 @@ extract:
 
 1. **HCL resource label** (e.g. `latency_http_server_request_duration`)
 2. **name** — the string in the `name` field (may reference `${var.service_name}`)
-3. **program_text** — the heredoc value of the `program_text` field
-4. **rules** — each `rule` block: `severity`, `detect_label`, `notifications`
-5. **metric_name** — the first `data('metric.name', ...)` argument in program_text
-6. **service_filter** — the `filter('service.name', '...')` value in program_text;
+3. **description** and **tags** — the detector `description` string and `tags`
+   list, when present
+4. **program_text** — the heredoc value of the `program_text` field
+5. **rules** — each `rule` block: `severity`, `detect_label`, `notifications`,
+   and, when present, `description`, `tip`, `runbook_url`,
+   `parameterized_subject`, and `parameterized_body`
+6. **metric_name** — the first `data('metric.name', ...)` argument in program_text
+7. **service_filter** — the `filter('service.name', '...')` value in program_text;
    resolve `${var.service_name}` by reading `terraform.tfvars` (if present) or
    `terraform.tfvars.example` and prompting the user if still unresolvable
 
 **HCL field name is `program_text`; live API field is `programText` — normalize
 when comparing.**
+
+These fields carry the Splunk detector naming and alert message standards from
+`splunk-configure` (`references/terraform-templates.md` "Splunk Detector
+Standards"), so publish them as written instead of replacing them with generic
+text. Resolve `${var.*}` in `name`, `description`, `tags`, and rule string fields with
+the same resolver as Step 2a, and resolve `local.<name>` references (such as
+`local.alert_subject`) from the `locals` block in `detectors.tf`. Omit a rule
+field whose value resolves to `null` or is absent, such as the default
+`var.runbook_url`.
 
 Fail fast if the file is not parseable (malformed HCL) and tell the user.
 
@@ -349,11 +362,17 @@ After the user confirms, for each GAP spec:
                "detectLabel": rule["detect_label"],
                "notifications": rule.get("notifications", []),
                "disabled": False,
+               **{
+                   api_key: rule[hcl_key]
+                   for hcl_key, api_key in RULE_FIELDS.items()
+                   if rule.get(hcl_key) is not None
+               },
            }
            for rule in rules
        ],
-       "description": f"Created by splunk-detector-publish from {hcl_label}",
-       "tags": ["obstudio"],
+       "description": resolved_description
+       or f"Created by splunk-detector-publish from {hcl_label}",
+       "tags": ["obstudio", *[tag for tag in resolved_tags if tag != "obstudio"]],
    }
    data = json.dumps(body).encode("utf-8")
    req = urllib.request.Request(
@@ -369,6 +388,16 @@ After the user confirms, for each GAP spec:
    except urllib.error.HTTPError as e:
        status = e.code          # branch on status below; do not raise blindly
        created = None
+   ```
+   where `RULE_FIELDS` maps the optional HCL rule fields to their REST names:
+   ```python
+   RULE_FIELDS = {
+       "description": "description",
+       "tip": "tip",
+       "runbook_url": "runbookUrl",
+       "parameterized_subject": "parameterizedSubject",
+       "parameterized_body": "parameterizedBody",
+   }
    ```
    Note: HCL uses `detect_label`; the REST API uses `detectLabel` — normalize.
    `urllib` raises `HTTPError` for any non-2xx response, so branch on `status`:
