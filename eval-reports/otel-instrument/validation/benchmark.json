@@ -8,7 +8,7 @@
     "eval_kind": "validation",
     "ab_enabled": false,
     "skill": "otel-instrument",
-    "run_id": "20261214T190522194636Z",
+    "run_id": "20261214T191223908083Z",
     "config_path": "evals/codex-evals.validation.toml",
     "agent_model": "gpt-6-luna",
     "judge_model": "",
@@ -1026,7 +1026,7 @@
   },
   "source": {
     "digest_version": 4,
-    "digest": "ced030409ec851a2045a757d86bf655b044c805ad21397c7ab77047f3b410560",
+    "digest": "f08a0880ba3010b0e750a25399e3fad3eeb33641a8dacf8397f984e90f5b5412",
     "eval_kinds": [
       "rubric",
       "runtime",
@@ -1042,7 +1042,7 @@
       "evals/go/chi-basic/go.mod": "2963ccc3e88e192ae7404763290907e6a14941d7f2c8bb0b1e65c247f11d57fb",
       "evals/go/chi-basic/main.go": "67a02fcffb4742f16d07db28f1fc45f284f115b27d12979baa942489936b5f96",
       "evals/go/chi-basic/main_test.go": "3086542870045245dcebf75d9eb05757be21704600ed92db982a06492d5efeb2",
-      "skills/otel-instrument/SKILL.md": "d974cdc8889195e83446bede9c3c6c04dfa1ccf212cb6aa42a6aa980c2d0ec2a",
+      "skills/otel-instrument/SKILL.md": "6cd9bb79236cd2edbdd95da3530d5cb4d24701646e57a41fd5d682bfc9d2325d",
       "skills/otel-instrument/references/json-approval-handoff.md": "eaafa393d5eacd566522f926e814136408076539b2b000f964357e048f4e5fe8",
       "skills/otel-instrument/references/languages/go.md": "1597efa032918f881dca166d4794b015084d6eba5c4958023fbf20f07bedbf2c",
       "skills/otel-instrument/references/languages/java.md": "a39c0611a0902e87e1bd435b3ad4240159661d0595b3cc3207c85817dbf5e82a",
