@@ -2149,10 +2149,12 @@ without rerunning `$otel-audit` and `$otel-instrument` for every change.
      span and metric names with their files;
    - the rule: when adding or changing HTTP/RPC endpoints, message consumers,
      scheduled jobs, outbound dependency clients, GenAI calls, or complex
-     business logic, instrument them in the same change by following these
-     patterns and the `$otel-instrument` Fast Path; keep span and metric names
-     low-cardinality and keep secrets and PII out of attributes, events, and
-     logs; run `$otel-verify` when it is available;
+     business logic, instrument them in the same change by reusing the
+     providers and patterns above, such as the existing HTTP or RPC middleware;
+     when new code needs its own span or metric, name that specific signal and
+     its owner when invoking the `$otel-instrument` Fast Path; keep span and
+     metric names low-cardinality and keep secrets and PII out of attributes,
+     events, and logs; run `$otel-verify` when it is available;
    - when a change spans several services or new runtimes, run `$otel-audit`
      first.
 4. Never write credentials, tokens, endpoint headers, or `.env` values into the
