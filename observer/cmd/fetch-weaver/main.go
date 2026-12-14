@@ -39,7 +39,7 @@ type target struct {
 var supportedTargets = []target{
 	{goos: "darwin", goarch: "arm64", asset: "weaver-aarch64-apple-darwin.tar.xz", sha256: "d9e0c301077648c83c22bd17d0bfc7688ec134085ec5f673c0db69f3052a9ec5", archiveBinaryName: "weaver", bundledBinaryName: "weaver"},
 	{goos: "darwin", goarch: "amd64", asset: "weaver-x86_64-apple-darwin.tar.xz", sha256: "4185ff7b57e9de46ad602df2412d3ada12d67be35d97e2c2f52007e302b7fc90", archiveBinaryName: "weaver", bundledBinaryName: "weaver"},
-	{goos: "linux", goarch: "amd64", asset: "weaver-x86_64-unknown-linux-gnu.tar.xz", sha256: "a24f8fc17f120c3bca8ef540b907984a93875a4c4d5c9fc0604d1317be08b7bf", archiveBinaryName: "weaver", bundledBinaryName: "weaver"},
+	{goos: "linux", goarch: "amd64", asset: "weaver-x86_64-unknown-linux-musl.tar.xz", sha256: "3f28ba9378578c99fcff51c7e489721ecdcc7329c688f8b106c8aac9e5de6443", archiveBinaryName: "weaver", bundledBinaryName: "weaver"},
 	{goos: "windows", goarch: "amd64", asset: "weaver-x86_64-pc-windows-msvc.zip", sha256: "5301b60a7c66beec6b260139849fd58777201a2e7ee62ca7e6e5e8db357ac88e", archiveBinaryName: "weaver.exe", bundledBinaryName: "weaver.exe"},
 }
 

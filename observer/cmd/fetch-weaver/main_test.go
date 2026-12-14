@@ -42,6 +42,18 @@ func TestFindTargetWindowsPreservesExeSuffix(t *testing.T) {
 	}
 }
 
+func TestFindTargetLinuxUsesStaticMuslBuild(t *testing.T) {
+	t.Parallel()
+
+	target, err := findTarget("linux", "amd64")
+	if err != nil {
+		t.Fatalf("findTarget returned error: %v", err)
+	}
+	if !strings.HasSuffix(target.asset, "-unknown-linux-musl.tar.xz") {
+		t.Fatalf("linux Weaver must be the static musl build so it runs on glibc older than 2.38, got %s", target.asset)
+	}
+}
+
 func TestFindTargetUnsupported(t *testing.T) {
 	t.Parallel()
 
