@@ -354,10 +354,10 @@ func TestSplitConnectorTargets(t *testing.T) {
 	t.Parallel()
 
 	ides, unsupported := splitConnectorTargets([]string{"codex", "windsurf", "copilot", "kiro", "cursor", "claude-code"})
-	if got := strings.Join(ides, ","); got != "codex,vscode,kiro,cursor,claude-code" {
+	if got := strings.Join(ides, ","); got != "codex,vscode,kiro,cursor" {
 		t.Fatalf("connector ides = %q", got)
 	}
-	if got := strings.Join(unsupported, ","); got != "windsurf" {
+	if got := strings.Join(unsupported, ","); got != "windsurf,claude-code" {
 		t.Fatalf("unsupported targets = %q", got)
 	}
 }
@@ -514,9 +514,9 @@ func TestMaybeConnectRemoteO11yConnectorFailureWarns(t *testing.T) {
 	var out bytes.Buffer
 	yes := true
 
-	maybeConnectRemoteO11y([]string{"claude-code", "kiro"}, &yes, strings.NewReader(""), &out)
+	maybeConnectRemoteO11y([]string{"codex", "kiro"}, &yes, strings.NewReader(""), &out)
 
-	if len(*calls) != 1 || !slices.Equal((*calls)[0].args[3:], []string{"--ide", "claude-code,kiro"}) {
+	if len(*calls) != 1 || !slices.Equal((*calls)[0].args[3:], []string{"--ide", "codex,kiro"}) {
 		t.Fatalf("connector calls = %+v", *calls)
 	}
 	if !strings.Contains(out.String(), "Warning: connecting to the remote O11Y MCP server failed: exit status 1") {

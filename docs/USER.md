@@ -105,8 +105,10 @@ server, add `--connect-remote-o11y`:
 
 After the local install finishes, this runs
 `npx -y @splunk/o11y-mcp-connect@0.1.4 connect --ide <targets>` for the installed
-targets only. `copilot` maps to the connector's `vscode` target; `windsurf` has
-no connector equivalent and prints a manual-setup note. The connector prompts
+targets only. `copilot` maps to the connector's `vscode` target. `windsurf` has
+no connector equivalent, and `claude-code` is skipped because the connector
+passes the access token on the `claude mcp add` command line; both print a
+manual-setup note. The connector prompts
 for your realm and access token, or reads `SPLUNK_O11Y_REALM` and
 `SPLUNK_O11Y_TOKEN`; `obstudio` never sees them.
 

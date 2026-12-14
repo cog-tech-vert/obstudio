@@ -1988,13 +1988,14 @@ const (
 
 // connectorIDEByTarget maps an obstudio install target to the --ide name the
 // o11y-mcp-connect CLI expects. copilot maps to vscode because both use VS
-// Code's user mcp.json; windsurf has no connector equivalent.
+// Code's user mcp.json; windsurf has no connector equivalent. claude-code is
+// left out because the connector passes the access token on the
+// `claude mcp add` command line, where other local processes can read it.
 var connectorIDEByTarget = map[string]string{
-	"cursor":      "cursor",
-	"claude-code": "claude-code",
-	"codex":       "codex",
-	"kiro":        "kiro",
-	"copilot":     "vscode",
+	"cursor":  "cursor",
+	"codex":   "codex",
+	"kiro":    "kiro",
+	"copilot": "vscode",
 }
 
 var (
