@@ -105,7 +105,7 @@ only when something calls `Get`.
 | `GET /api/config` | The effective settings, in the file's shape |
 | `POST /api/config` | A JSON merge body such as `{"<section>":{"<name>":<value>}}`. Loopback only, and a browser request must be same-origin and send `X-Obstudio-Browser-Request: 1`; anything else gets 403. Bodies over 4 KiB, unknown keys and wrong types get 400 before anything is written. An unparseable file gets 409. Returns the effective settings |
 | `GET /api/config/definitions` | The declared sections and settings (title, description, type, default, fail-safe, apply mode). The Config tab renders from this |
-| `GET /api/config/status` | State, `problem`, a message, the line-numbered diagnostics, and every effective setting. `problem` is true when the state is `invalid` or `unparseable` |
+| `GET /api/config/status` | State, `problem`, a message, the line-numbered diagnostics, and every effective setting. `problem` is true when the state is `invalid` or `unparseable`. A setting left out of the file whose fail-safe equals its default (all of `o11yOAuth`) changes nothing, so it is neither a diagnostic nor a problem here |
 | `GET /api/health` | `configManager: true` only when the Manager was built at startup. The webview treats anything else as "off" |
 
 The routes are only registered when a Manager exists.
