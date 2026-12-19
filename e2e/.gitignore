@@ -1,0 +1,4 @@
+node_modules/
+.obstudio-home/
+test-results/
+playwright-report/
