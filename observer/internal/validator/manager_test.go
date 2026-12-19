@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -58,6 +59,23 @@ func TestValidatorWorkingDirFallsBackWhenBinaryDirectoryMissing(t *testing.T) {
 	}
 	if got := validatorWorkingDir(binary); got == "" {
 		t.Fatal("expected non-empty fallback working directory")
+	}
+}
+
+func TestLiveCheckArgsPinSemconvRegistry(t *testing.T) {
+	args := liveCheckArgs("4317", "4320")
+
+	var registry string
+	for i, arg := range args {
+		if arg == "--registry" && i+1 < len(args) {
+			registry = args[i+1]
+		}
+	}
+	if registry != semconvRegistry {
+		t.Fatalf("expected --registry %q, got %q in %v", semconvRegistry, registry, args)
+	}
+	if !regexp.MustCompile(`@v\d+\.\d+\.\d+\[model\]$`).MatchString(registry) {
+		t.Fatalf("expected registry pinned to a semconv release tag, got %q", registry)
 	}
 }
 

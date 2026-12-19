@@ -30,6 +30,12 @@ import (
 
 const defaultValidatorHealthTimeout = 90 * time.Second
 
+// semconvRegistry pins the semantic-conventions release that the bundled
+// Weaver (observer/cmd/fetch-weaver) can parse. Weaver otherwise resolves the
+// unpinned main branch, whose schema can move ahead of the bundled version.
+// Bump both together.
+const semconvRegistry = "https://github.com/open-telemetry/semantic-conventions.git@v1.44.0[model]"
+
 var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 type Manager struct {
@@ -217,13 +223,7 @@ func runWeaverSnapshot(ctx context.Context, binaryPath string, signals snapshotS
 		return runResult{}, fmt.Errorf("pick validator admin port: %w", err)
 	}
 
-	cmd := exec.CommandContext(ctx, binaryPath,
-		"registry", "live-check",
-		"--format", "jsonl",
-		"--otlp-grpc-port", otlpPort,
-		"--admin-port", adminPort,
-		"--inactivity-timeout", "0",
-	)
+	cmd := exec.CommandContext(ctx, binaryPath, liveCheckArgs(otlpPort, adminPort)...)
 	cmd.Dir = validatorWorkingDir(binaryPath)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -278,6 +278,17 @@ func runWeaverSnapshot(ctx context.Context, binaryPath string, signals snapshotS
 	}
 
 	return collector.snapshot(), nil
+}
+
+func liveCheckArgs(otlpPort, adminPort string) []string {
+	return []string{
+		"registry", "live-check",
+		"--registry", semconvRegistry,
+		"--format", "jsonl",
+		"--otlp-grpc-port", otlpPort,
+		"--admin-port", adminPort,
+		"--inactivity-timeout", "0",
+	}
 }
 
 func exportSnapshot(ctx context.Context, conn *grpc.ClientConn, signals snapshotSignals) error {
