@@ -302,12 +302,12 @@ export function AppView({ telemetry }: AppViewProps): React.ReactElement {
             role="tab"
             aria-selected={activeTab === "cloud"}
             aria-controls={activeTab === "cloud" ? "panel-cloud" : undefined}
-            aria-label="Cloud"
+            aria-label="Splunk"
             className={activeTab === "cloud" ? "tab-button is-active" : "tab-button"}
             tabIndex={activeTab === "cloud" ? 0 : -1}
             onClick={() => switchTab("cloud")}
           >
-            Cloud
+            Splunk
           </button>
           {configManager ? (
           <button
@@ -497,6 +497,8 @@ function initialTabFromLocation(): AppTab {
     case "cloud":
     case "config":
       return tab;
+    case "splunk":
+      return "cloud";
     default:
       return "overview";
   }

@@ -261,7 +261,7 @@ describe("capability-off-surfaces", () => {
 
       // no-help-row
       const rows = helpRows();
-      expect(rows).toContainEqual(["8", "Switch to Cloud tab"]);
+      expect(rows).toContainEqual(["8", "Switch to Splunk tab"]);
       expect(rows.filter(([, desc]) => desc === "Switch to Config tab")).toEqual([]);
     });
   }

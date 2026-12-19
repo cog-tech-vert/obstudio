@@ -1405,7 +1405,7 @@ export function CloudTab({ onConnectionChange }: CloudTabProps): React.ReactElem
   };
 
   return (
-    <section id="panel-cloud" aria-label="Cloud" className="tab-panel cloud-tab cloud-tab--connections" role="tabpanel">
+    <section id="panel-cloud" aria-label="Splunk" className="tab-panel cloud-tab cloud-tab--connections" role="tabpanel">
       <div className="cloud-tab__content">
         <header className="connections-page-header">
           <h1>Splunk connection</h1>

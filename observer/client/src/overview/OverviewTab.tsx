@@ -55,7 +55,7 @@ export const OTEL_VERIFY_SKILL: OverviewSkillRef = {
 };
 
 interface OverviewTabProps {
-  /** Invoked by checklist steps that hand off to the Cloud tab. */
+  /** Invoked by checklist steps that hand off to the Splunk tab. */
   onOpenCloud?: () => void;
   /** Whether any telemetry has arrived, or undefined while loading. */
   hasTelemetry?: boolean;
