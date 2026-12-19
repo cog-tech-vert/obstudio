@@ -22,7 +22,7 @@ test("health endpoint reports the configured REST, MCP, and OTLP endpoints", asy
 test("UI renders every top-level section tab", async ({ page }) => {
   await page.goto("/");
   const tabs = page.getByRole("tablist", { name: "Splunk Observability Studio sections" });
-  for (const name of ["Overview", "Metrics", "Traces", "Logs", "Services", "Validation", "Instrumentation", "Dashboards", "Cloud", "Config"]) {
+  for (const name of ["Overview", "Metrics", "Traces", "Logs", "Services", "Validation", "Instrumentation", "Dashboards", "Splunk", "Config"]) {
     await expect(tabs.getByRole("tab", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
 });
