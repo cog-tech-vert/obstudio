@@ -15,7 +15,9 @@ import (
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/plog/plogotlp"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
 	"go.opentelemetry.io/collector/pdata/ptrace"
+	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -458,10 +460,24 @@ func TestPostTracesProtobuf(t *testing.T) {
 		t.Errorf("expected status 200, got %d", w.Code)
 	}
 
+	assertProtobufExportResponse(t, w, func(b []byte) error { return ptraceotlp.NewExportResponse().UnmarshalProto(b) })
+
 	// Verify data was added to store
 	stats := s.Stats()
 	if stats.SpanCount != 1 {
 		t.Errorf("expected 1 span in store, got %d", stats.SpanCount)
+	}
+}
+
+// assertProtobufExportResponse checks that a protobuf export is answered with a
+// protobuf Export*Response, which OTLP/HTTP clients decode on success.
+func assertProtobufExportResponse(t *testing.T, w *httptest.ResponseRecorder, unmarshal func([]byte) error) {
+	t.Helper()
+	if got := w.Header().Get("Content-Type"); got != "application/x-protobuf" {
+		t.Errorf("expected Content-Type 'application/x-protobuf', got %q", got)
+	}
+	if err := unmarshal(w.Body.Bytes()); err != nil {
+		t.Errorf("response body %q is not a protobuf export response: %v", w.Body.Bytes(), err)
 	}
 }
 
@@ -720,6 +736,8 @@ func TestPostMetricsProtobuf(t *testing.T) {
 		t.Errorf("expected status 200, got %d", w.Code)
 	}
 
+	assertProtobufExportResponse(t, w, func(b []byte) error { return pmetricotlp.NewExportResponse().UnmarshalProto(b) })
+
 	// Verify data was added to store
 	stats := s.Stats()
 	if stats.DataPointCount != 1 {
@@ -751,6 +769,8 @@ func TestPostLogsProtobuf(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", w.Code)
 	}
+
+	assertProtobufExportResponse(t, w, func(b []byte) error { return plogotlp.NewExportResponse().UnmarshalProto(b) })
 
 	// Verify data was added to store
 	stats := s.Stats()
