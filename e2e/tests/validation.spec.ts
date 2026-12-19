@@ -2,9 +2,6 @@ import { expect, test } from "@playwright/test";
 import { clearTelemetry, sendTrace, uniqueSuffix } from "../otlp";
 
 test("Validation tab runs the bundled Weaver validator against live telemetry", async ({ page, request }) => {
-  // Known failure: https://github.com/signalfx/obstudio/issues/182 (Weaver validates against unpinned
-  // semconv main). Remove this line once validation succeeds; Playwright fails the run if it passes.
-  test.fail(true, "signalfx/obstudio#182");
   test.setTimeout(180_000);
   await clearTelemetry(request);
   await sendTrace(request, { service: `e2e-validate-${uniqueSuffix()}`, operation: "POST /checkout", childOperation: "SELECT orders" });
