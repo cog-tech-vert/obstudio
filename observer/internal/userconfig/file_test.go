@@ -246,6 +246,8 @@ func TestParseMatrix(t *testing.T) {
 	withO11yAbsent := func(first ...diagKK) []diagKK {
 		return append(append([]diagKK(nil), first...), o11yAbsent...)
 	}
+	// Only a setting whose fail-safe is its default is harmless when absent.
+	harmless := map[string]bool{"o11yOAuth.realm": true, "o11yOAuth.orgId": true, "o11yOAuth.clientId": true, "o11yOAuth.clientSecret": true}
 	rows := []struct {
 		name    string
 		content string
@@ -294,6 +296,9 @@ func TestParseMatrix(t *testing.T) {
 			}
 			lines := strings.Split(r.content, "\n")
 			for _, d := range diags {
+				if d.Harmless != (d.Kind == DiagAbsent && harmless[d.Key]) {
+					t.Errorf("%s %s harmless = %v", d.Key, d.Kind, d.Harmless)
+				}
 				if d.Kind == DiagAbsent {
 					if d.Line != 0 {
 						t.Errorf("%s absent at line %d", d.Key, d.Line)

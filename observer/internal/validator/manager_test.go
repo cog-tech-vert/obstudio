@@ -7,6 +7,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -61,6 +64,23 @@ func TestValidatorWorkingDirFallsBackWhenBinaryDirectoryMissing(t *testing.T) {
 	}
 }
 
+func TestLiveCheckArgsPinSemconvRegistry(t *testing.T) {
+	args := liveCheckArgs("4317", "4320")
+
+	var registry string
+	for i, arg := range args {
+		if arg == "--registry" && i+1 < len(args) {
+			registry = args[i+1]
+		}
+	}
+	if registry != semconvRegistry {
+		t.Fatalf("expected --registry %q, got %q in %v", semconvRegistry, registry, args)
+	}
+	if !regexp.MustCompile(`@v\d+\.\d+\.\d+\[model\]$`).MatchString(registry) {
+		t.Fatalf("expected registry pinned to a semconv release tag, got %q", registry)
+	}
+}
+
 func TestWaitForHealthEventuallyReady(t *testing.T) {
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +92,7 @@ func TestWaitForHealthEventuallyReady(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if err := waitForHealth(t.Context(), server.URL, time.Second); err != nil {
+	if err := waitForHealth(t.Context(), server.URL, time.Second, nil); err != nil {
 		t.Fatalf("expected waitForHealth to succeed, got %v", err)
 	}
 }
@@ -83,8 +103,72 @@ func TestWaitForHealthTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if err := waitForHealth(t.Context(), server.URL, 150*time.Millisecond); err == nil {
+	if err := waitForHealth(t.Context(), server.URL, 150*time.Millisecond, nil); err == nil {
 		t.Fatal("expected waitForHealth to time out")
+	}
+}
+
+func TestWaitForHealthStopsWhenValidatorExits(t *testing.T) {
+	exited := make(chan struct{})
+	close(exited)
+
+	start := time.Now()
+	err := waitForHealth(t.Context(), "http://127.0.0.1:1/health", time.Minute, exited)
+	if !errors.Is(err, errValidatorExited) {
+		t.Fatalf("expected errValidatorExited, got %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("expected waitForHealth to return promptly after exit, took %s", elapsed)
+	}
+}
+
+func TestRunWeaverSnapshotReportsImmediateStartupFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX shell script as a fake weaver")
+	}
+	t.Setenv("OBSTUDIO_VALIDATOR_HEALTH_TIMEOUT", "")
+
+	weaver := filepath.Join(t.TempDir(), "weaver")
+	script := "#!/bin/sh\necho 'Diagnostic report:' >&2\necho '  × Registry load failed: bad semconv' >&2\nexit 2\n"
+	if err := os.WriteFile(weaver, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake weaver: %v", err)
+	}
+
+	start := time.Now()
+	_, err := runWeaverSnapshot(t.Context(), weaver, snapshotSignals{})
+	elapsed := time.Since(start)
+	if err == nil {
+		t.Fatal("expected startup failure")
+	}
+	if got := err.Error(); got != "validator startup failed: Registry load failed: bad semconv" {
+		t.Fatalf("unexpected startup error: %q", got)
+	}
+	if elapsed > 10*time.Second {
+		t.Fatalf("expected immediate startup failure to surface quickly, took %s", elapsed)
+	}
+}
+
+func TestRunWeaverSnapshotReportsSilentExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX shell script as a fake weaver")
+	}
+	t.Setenv("OBSTUDIO_VALIDATOR_HEALTH_TIMEOUT", "")
+
+	weaver := filepath.Join(t.TempDir(), "weaver")
+	if err := os.WriteFile(weaver, []byte("#!/bin/sh\nexit 3\n"), 0o755); err != nil {
+		t.Fatalf("write fake weaver: %v", err)
+	}
+
+	start := time.Now()
+	_, err := runWeaverSnapshot(t.Context(), weaver, snapshotSignals{})
+	if err == nil {
+		t.Fatal("expected startup failure")
+	}
+	if got := err.Error(); got != "validator startup failed: exit status 3" {
+		t.Fatalf("unexpected startup error: %q", got)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("expected silent exit to surface quickly, took %s", elapsed)
 	}
 }
 

@@ -113,7 +113,7 @@ data. It provides four surfaces:
 | MCP server          | Streamable HTTP on `:3000/mcp` | AI agents query telemetry programmatically              |
 | Web UI              | HTTP on `:3000`                | Visual trace/metric/log explorer                        |
 
-Splunk forwarding is optional. Connect through the Cloud tab and enable export.
+Splunk forwarding is optional. Connect through the Splunk tab and enable export.
 Separate API credentials are used by `$splunk-detector-publish` to read and
 create detectors (`GET`/`POST /v2/detector`) and by `$splunk-dashboard-publish`
 to read and create dashboards and charts (`GET`/`POST /v2/dashboard`, `/v2/chart`,

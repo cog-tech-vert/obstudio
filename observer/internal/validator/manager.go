@@ -30,6 +30,12 @@ import (
 
 const defaultValidatorHealthTimeout = 90 * time.Second
 
+// semconvRegistry pins the semantic-conventions release that the bundled
+// Weaver (observer/cmd/fetch-weaver) can parse. Weaver otherwise resolves the
+// unpinned main branch, whose schema can move ahead of the bundled version.
+// Bump both together.
+const semconvRegistry = "https://github.com/open-telemetry/semantic-conventions.git@v1.44.0[model]"
+
 var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 type Manager struct {
@@ -217,13 +223,7 @@ func runWeaverSnapshot(ctx context.Context, binaryPath string, signals snapshotS
 		return runResult{}, fmt.Errorf("pick validator admin port: %w", err)
 	}
 
-	cmd := exec.CommandContext(ctx, binaryPath,
-		"registry", "live-check",
-		"--format", "jsonl",
-		"--otlp-grpc-port", otlpPort,
-		"--admin-port", adminPort,
-		"--inactivity-timeout", "0",
-	)
+	cmd := exec.CommandContext(ctx, binaryPath, liveCheckArgs(otlpPort, adminPort)...)
 	cmd.Dir = validatorWorkingDir(binaryPath)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -250,8 +250,13 @@ func runWeaverSnapshot(ctx context.Context, binaryPath string, signals snapshotS
 		defer wg.Done()
 		readStderr(stderr, stderrCollector)
 	}()
+	outputClosed := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(outputClosed)
+	}()
 
-	if err := waitForHealth(ctx, adminURL+"/health", validatorHealthTimeout()); err != nil {
+	if err := waitForHealth(ctx, adminURL+"/health", validatorHealthTimeout(), outputClosed); err != nil {
 		gracefulStop, processErr := stopProcess(cmd, adminURL)
 		wg.Wait()
 		return runResult{}, validatorStartupError(err, processErr, gracefulStop, stderrCollector.summary())
@@ -278,6 +283,17 @@ func runWeaverSnapshot(ctx context.Context, binaryPath string, signals snapshotS
 	}
 
 	return collector.snapshot(), nil
+}
+
+func liveCheckArgs(otlpPort, adminPort string) []string {
+	return []string{
+		"registry", "live-check",
+		"--registry", semconvRegistry,
+		"--format", "jsonl",
+		"--otlp-grpc-port", otlpPort,
+		"--admin-port", adminPort,
+		"--inactivity-timeout", "0",
+	}
 }
 
 func exportSnapshot(ctx context.Context, conn *grpc.ClientConn, signals snapshotSignals) error {
@@ -562,9 +578,18 @@ func validatorHealthTimeout() time.Duration {
 	return parsed
 }
 
-func waitForHealth(ctx context.Context, url string, timeout time.Duration) error {
+var errValidatorExited = errors.New("validator exited before becoming healthy")
+
+// waitForHealth polls url until it reports healthy, the timeout passes, or
+// exited is closed because the validator process stopped writing output.
+func waitForHealth(ctx context.Context, url string, timeout time.Duration, exited <-chan struct{}) error {
 	deadline := time.Now().Add(timeout)
 	for {
+		select {
+		case <-exited:
+			return errValidatorExited
+		default:
+		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("validator health check timed out")
 		}
@@ -582,6 +607,8 @@ func waitForHealth(ctx context.Context, url string, timeout time.Duration) error
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-exited:
+			return errValidatorExited
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

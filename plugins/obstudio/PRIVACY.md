@@ -32,7 +32,7 @@ behavior.
 When you start a Splunk Observability Cloud Free Edition signup, region
 detection calls Splunk's GeoIP endpoint on `www.splunk.com`. It runs when the
 region detection MCP tool is called, or when you open the Free Edition signup
-form in the Studio Cloud tab. The plugin sends no IP address. Splunk sees the
+form in the Studio Splunk tab. The plugin sends no IP address. Splunk sees the
 source IP of the request and returns a country, state, city, postal code, and
 sales region derived from it. The call is read only and does not submit a
 signup. Submitting the signup sends the country, state, city, and postal code

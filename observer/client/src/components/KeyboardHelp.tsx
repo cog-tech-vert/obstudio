@@ -18,7 +18,7 @@ const shortcuts = [
   { key: "5", description: "Switch to Services tab" },
   { key: "6", description: "Switch to Validation tab" },
   { key: "7", description: "Switch to Dashboards tab" },
-  { key: "8", description: "Switch to Cloud tab" },
+  { key: "8", description: "Switch to Splunk tab" },
   { key: "0", description: "Switch to Instrumentation tab" },
 ];
 

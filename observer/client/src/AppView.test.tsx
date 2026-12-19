@@ -412,13 +412,13 @@ describe("AppView validation tab", () => {
     expect(helpMap["5"]).toMatch(/services/i);
     expect(helpMap["6"]).toMatch(/validation/i);
     expect(helpMap["7"]).toMatch(/dashboards/i);
-    expect(helpMap["8"]).toMatch(/cloud/i);
+    expect(helpMap["8"]).toMatch(/splunk/i);
     expect(helpMap["9"]).toMatch(/config/i);
     expect(helpMap["0"]).toMatch(/instrumentation/i);
     expect(helpMap["P"]).toMatch(/pause/i);
   });
 
-  it("switches to the Cloud tab with the 8 shortcut", async () => {
+  it("switches to the Splunk tab with the 8 shortcut", async () => {
     window.history.replaceState({}, "", "/?tab=metrics");
     stubCloudStatusFetch();
     const telemetry = makeTelemetryHandle([]);
@@ -426,7 +426,7 @@ describe("AppView validation tab", () => {
 
     fireEvent.keyDown(window, { key: "8" });
 
-    expect(screen.getByRole("tab", { name: /cloud/i }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Splunk" }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Splunk Observability Cloud" })).toBeTruthy());
   });
 
@@ -498,7 +498,7 @@ describe("AppView validation tab", () => {
 });
 
 describe("AppView overview tab hand-offs", () => {
-  it("switches to the Cloud tab from the Splunk O11y checklist step", async () => {
+  it("switches to the Splunk tab from the Splunk O11y checklist step", async () => {
     stubCloudStatusFetch();
     window.history.replaceState({}, "", "/?tab=overview");
     const telemetry = makeTelemetryHandle([]);
@@ -510,7 +510,7 @@ describe("AppView overview tab hand-offs", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^connect/i }));
 
-    expect(screen.getByRole("tab", { name: /cloud/i }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Splunk" }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(screen.getByText(/Splunk Observability Cloud/i)).toBeTruthy());
   });
 });
@@ -826,7 +826,18 @@ describe("AppView live status and pause control", () => {
     expect(screen.queryByRole("button", { name: "Pause live updates" })).toBeNull();
   });
 
-  it("replaces the stream controls with the connection status on the Cloud tab", async () => {
+  it.each(["splunk", "cloud"])("opens the Splunk tab from ?tab=%s", async (tab) => {
+    stubCloudStatusFetch();
+    window.history.replaceState({}, "", `/?tab=${tab}`);
+    render(<AppView telemetry={makeTelemetryHandle([])} />);
+
+    expect(screen.getByRole("tab", { name: "Splunk" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("tab", { name: "Cloud" })).toBeNull();
+    expect(screen.getByRole("tabpanel", { name: "Splunk" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Splunk Observability Cloud" })).toBeTruthy());
+  });
+
+  it("replaces the stream controls with the connection status on the Splunk tab", async () => {
     stubCloudStatusFetch();
     window.history.replaceState({}, "", "/?tab=cloud");
     render(<AppView telemetry={makeTelemetryHandle([])} />);
@@ -946,7 +957,7 @@ describe("AppView tab-bar responsive layout", () => {
     // Simulate Cloud tab being off to the right after an earlier scroll
     patchRects(320, 200);
     tabsScrollLeft.value = 0;
-    fireEvent.click(screen.getByRole("tab", { name: /cloud/i }));
+    fireEvent.click(screen.getByRole("tab", { name: "Splunk" }));
 
     expect(tabsScrollLeft.value).toBeGreaterThan(0);
     restore();

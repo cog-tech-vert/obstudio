@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -88,7 +89,7 @@ func wantMessage(t *testing.T, st Status, path, p string) string {
 			return "Some settings could not be read from " + p + ", so safe defaults are in use. " + e + " " + fix
 		}
 		return "Some settings could not be read from " + p + ", so your last valid settings are in use. " + e + " " + fix
-	case st.State == StateOK && len(diags) > 0:
+	case st.State == StateOK && slices.ContainsFunc(diags, func(d userconfig.Diagnostic) bool { return !d.Harmless }):
 		return "Some entries in " + p + " are not recognized and have no effect."
 	}
 	return ""
@@ -116,14 +117,11 @@ func scaffoldWith(old, new string) string {
 	return strings.Replace(userconfig.Scaffold(), old, new, 1)
 }
 
-// o11yAbsent is what a file without the o11yOAuth section reports for it.
-var o11yAbsent = []kk{
-	{"o11yOAuth.realm", "absent"}, {"o11yOAuth.orgId", "absent"},
-	{"o11yOAuth.clientId", "absent"}, {"o11yOAuth.clientSecret", "absent"},
-}
-
-func withO11yAbsent(first ...kk) []kk {
-	return append(append([]kk(nil), first...), o11yAbsent...)
+// noO11ySection is the scaffold without the o11yOAuth section, as a file
+// created before that section existed has it.
+func noO11ySection() string {
+	sc := userconfig.Scaffold()
+	return strings.TrimRight(sc[:strings.Index(sc, "\n# O11y OAuth sign-in")], "\n") + "\n"
 }
 
 func noSection() string {
@@ -191,9 +189,12 @@ func TestStateTable(t *testing.T) {
 		{name: "none", change: func(*testing.T, *userconfig.Manager, string) {}, state: StateOK, enabled: true},
 		{name: "maybe", change: writeRow(maybe), state: StateInvalid, problem: true, diags: []kk{{"telemetry.enabled", "invalid"}}},
 		{name: "line removed", change: writeRow(scaffoldWith("  enabled: true\n", "")), state: StateInvalid, problem: true, diags: []kk{{"telemetry.enabled", "absent"}}},
-		{name: "section removed", change: writeRow(noSection()), state: StateInvalid, problem: true, diags: withO11yAbsent(kk{"telemetry.enabled", "absent"})},
-		{name: "section not mapping", change: writeRow(noSection() + "telemetry: true\n"), state: StateInvalid, problem: true, diags: withO11yAbsent(kk{"telemetry", "invalid"})},
-		{name: "empty", change: writeRow(""), state: StateInvalid, problem: true, diags: withO11yAbsent(kk{"telemetry.enabled", "absent"})},
+		{name: "section removed", change: writeRow(noSection()), state: StateInvalid, problem: true, diags: []kk{{"telemetry.enabled", "absent"}}},
+		{name: "section not mapping", change: writeRow(noSection() + "telemetry: true\n"), state: StateInvalid, problem: true, diags: []kk{{"telemetry", "invalid"}}},
+		{name: "empty", change: writeRow(""), state: StateInvalid, problem: true, diags: []kk{{"telemetry.enabled", "absent"}}},
+		{name: "telemetry off only", change: writeRow("telemetry:\n  enabled: false\n"), state: StateOK},
+		{name: "no o11yOAuth section", change: writeRow(noO11ySection()), state: StateOK, enabled: true},
+		{name: "no o11yOAuth section and unknown key", change: writeRow(noO11ySection() + "server: {port: 9000}\n"), state: StateOK, enabled: true, diags: []kk{{"server", "unknown_key"}}},
 		{name: "version", change: writeRow("version: 1\n" + sc), state: StateOK, enabled: true, diags: []kk{{"version", "unknown_key"}}},
 		{name: "server", change: writeRow(sc + "server: {port: 9000}\n"), state: StateOK, enabled: true, diags: []kk{{"server", "unknown_key"}}},
 		{name: "broken", change: writeRow("telemetry: [unclosed"), state: StateUnparseable, problem: true, enabled: true},
