@@ -424,11 +424,11 @@ func TestConvertMetricsHistogram(t *testing.T) {
 	if mdp.Sum != 50000.0 {
 		t.Errorf("expected sum 50000, got %f", mdp.Sum)
 	}
-	if mdp.Min != 10.0 {
-		t.Errorf("expected min 10, got %f", mdp.Min)
+	if mdp.Min == nil || *mdp.Min != 10.0 {
+		t.Errorf("expected min 10, got %v", mdp.Min)
 	}
-	if mdp.Max != 500.0 {
-		t.Errorf("expected max 500, got %f", mdp.Max)
+	if mdp.Max == nil || *mdp.Max != 500.0 {
+		t.Errorf("expected max 500, got %v", mdp.Max)
 	}
 	if mdp.Temporality != "delta" {
 		t.Errorf("expected temporality delta, got %s", mdp.Temporality)
@@ -530,11 +530,11 @@ func TestConvertMetricsExponentialHistogram(t *testing.T) {
 	if mdp.Sum != 100000.0 {
 		t.Errorf("expected sum 100000, got %f", mdp.Sum)
 	}
-	if mdp.Min != 100.0 {
-		t.Errorf("expected min 100, got %f", mdp.Min)
+	if mdp.Min == nil || *mdp.Min != 100.0 {
+		t.Errorf("expected min 100, got %v", mdp.Min)
 	}
-	if mdp.Max != 10000.0 {
-		t.Errorf("expected max 10000, got %f", mdp.Max)
+	if mdp.Max == nil || *mdp.Max != 10000.0 {
+		t.Errorf("expected max 10000, got %v", mdp.Max)
 	}
 	if mdp.Temporality != "cumulative" {
 		t.Errorf("expected temporality cumulative, got %s", mdp.Temporality)
@@ -1243,5 +1243,26 @@ func TestByteConversionToHex(t *testing.T) {
 	}
 	if !bytes.Equal(decoded, testBytes) {
 		t.Errorf("bytes round-trip failed")
+	}
+}
+
+
+func TestConvertMetricsHistogramWithoutOptionalSumMinMax(t *testing.T) {
+	metrics := pmetric.NewMetrics()
+	m := metrics.ResourceMetrics().AppendEmpty().ScopeMetrics().AppendEmpty().Metrics().AppendEmpty()
+	m.SetName("request.duration")
+	dp := m.SetEmptyHistogram().DataPoints().AppendEmpty()
+	dp.SetCount(3)
+
+	result := ConvertMetrics(metrics)
+	if len(result) != 1 {
+		t.Fatalf("expected 1 data point, got %d", len(result))
+	}
+	mdp := result[0]
+	if !mdp.SumUnset {
+		t.Error("expected unset sum to be recorded")
+	}
+	if mdp.Min != nil || mdp.Max != nil {
+		t.Errorf("expected nil min/max, got %v/%v", mdp.Min, mdp.Max)
 	}
 }
