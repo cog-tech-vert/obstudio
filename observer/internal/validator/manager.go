@@ -250,8 +250,13 @@ func runWeaverSnapshot(ctx context.Context, binaryPath string, signals snapshotS
 		defer wg.Done()
 		readStderr(stderr, stderrCollector)
 	}()
+	outputClosed := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(outputClosed)
+	}()
 
-	if err := waitForHealth(ctx, adminURL+"/health", validatorHealthTimeout()); err != nil {
+	if err := waitForHealth(ctx, adminURL+"/health", validatorHealthTimeout(), outputClosed); err != nil {
 		gracefulStop, processErr := stopProcess(cmd, adminURL)
 		wg.Wait()
 		return runResult{}, validatorStartupError(err, processErr, gracefulStop, stderrCollector.summary())
@@ -573,9 +578,18 @@ func validatorHealthTimeout() time.Duration {
 	return parsed
 }
 
-func waitForHealth(ctx context.Context, url string, timeout time.Duration) error {
+var errValidatorExited = errors.New("validator exited before becoming healthy")
+
+// waitForHealth polls url until it reports healthy, the timeout passes, or
+// exited is closed because the validator process stopped writing output.
+func waitForHealth(ctx context.Context, url string, timeout time.Duration, exited <-chan struct{}) error {
 	deadline := time.Now().Add(timeout)
 	for {
+		select {
+		case <-exited:
+			return errValidatorExited
+		default:
+		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("validator health check timed out")
 		}
@@ -593,6 +607,8 @@ func waitForHealth(ctx context.Context, url string, timeout time.Duration) error
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-exited:
+			return errValidatorExited
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
