@@ -43,6 +43,9 @@ type Diagnostic struct {
 	Kind    DiagnosticKind
 	Line    int
 	Message string
+	// Harmless is true for an absent setting whose fail-safe value is its
+	// default, so leaving it out changes nothing.
+	Harmless bool
 }
 
 var (
@@ -149,7 +152,8 @@ func isNullScalar(n *yaml.Node) bool {
 }
 
 func absent(d def) Diagnostic {
-	return Diagnostic{Key: d.path(), Kind: DiagAbsent, Message: d.path() + ": is not set"}
+	v := d.view()
+	return Diagnostic{Key: d.path(), Kind: DiagAbsent, Message: d.path() + ": is not set", Harmless: v.Default == v.FailSafe}
 }
 
 func unknownKeys(root *yaml.Node) []Diagnostic {

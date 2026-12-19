@@ -22,4 +22,8 @@ test("Config tab reflects the isolated e2e config (telemetry disabled)", async (
   await page.goto("/");
   await page.getByRole("tab", { name: "Config" }).click();
   await expect(page.getByRole("switch", { name: "Send pseudonymous usage data" })).not.toBeChecked();
+  await expect(page.locator(".config-problems")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /^Traces/ }).click();
+  await expect(page.getByRole("button", { name: "Config problem" })).toHaveCount(0);
 });
